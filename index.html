@@ -109,7 +109,7 @@ const P1=prog(
 varying vec3 vC;varying vec3 vN;varying vec3 vW;varying float vF;
 void main(){vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float sky=0.50+0.50*n.y;
 vC=aCol*(0.44*sky+0.60*d)+aCol*0.07;vN=n;vW=aPos;vF=length(aPos-uCam)/uFogD;gl_Position=uVP*vec4(aPos,1.0);}`,
-`precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vW;varying float vF;uniform vec3 uFog;uniform vec3 uCam;
+`precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vW;varying float vF;uniform highp vec3 uFog;uniform highp vec3 uCam;
 void main(){vec3 V=normalize(uCam-vW);
 float rim=pow(1.0-max(dot(normalize(vN),V),0.0),3.0);
 vec3 c=vC+rim*0.16*vec3(0.75,0.86,1.0);
@@ -279,7 +279,7 @@ for(let i=0;i<WORLD.scatter;i++){const a=rnd(i)*Math.PI*2,r=12+rnd(i+9)*16;rock(
 /* ---------- gl buffers ---------- */
 function mkBuf(arr){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);return b}
 const staticBuf=mkBuf(staticArr), staticCount=staticArr.length/9;
-const dynArr=new Float32Array(120000);let dynLen=0;
+const dynArr=new Float32Array(760000);let dynLen=0;
 const dynBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);gl.bufferData(gl.ARRAY_BUFFER,dynArr.byteLength,gl.DYNAMIC_DRAW);
 /* water */
 const waterArr=[];{const S=110,ST=7;
@@ -368,7 +368,7 @@ const input={sx:0,sy:0,keys:{}};
 /* ---------- shapes ---------- */
 function pushV(o,p,n,col){o.push(p[0],p[1],p[2],n[0],n[1],n[2],col[0],col[1],col[2])}
 function ellip(o,cx,cy,cz,rx,ry,rz,col,segs,rings,phiMax){
-  segs=segs||8;rings=rings||5;phiMax=phiMax||Math.PI;
+  segs=segs||7;rings=rings||4;phiMax=phiMax||Math.PI;
   const V=[],N=[];
   for(let i=0;i<=rings;i++){
     const phi=i/rings*phiMax, sy=Math.cos(phi), rr=Math.sin(phi);
