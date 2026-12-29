@@ -910,10 +910,13 @@ function buildDyn(){
     const sc=(m.king?sp.kingScale:sp.scale);
     drawChar(o,sp.model,m.x,wy,m.z,m.ang,m.phase||0,m.st==='chase'?1:0.55,0,m.flash>0,sc);
     if(m.king){
-      const cy=wy+(sp.model==='lion'?1.55:1.25)*sc;
-      const ry=Math.atan2(cam.px-m.x,cam.pz-m.z);
-      for(let i=0;i<4;i++){const a=i/4*Math.PI*2;box(o,m.x+Math.cos(a)*0.16*sc,cy,m.z+Math.sin(a)*0.16*sc,0.05,0.06,0.05,[0.98,0.82,0.22],0,0,0)}
-      box(o,m.x,cy-0.02,m.z,0.22*sc,0.05,0.22*sc,[0.95,0.78,0.20],ry,0,0);
+      const fw=(sp.model==='lion'?0.42:0.52)*sc;
+      const hx=m.x+Math.sin(m.ang)*fw, hz=m.z+Math.cos(m.ang)*fw;
+      const hy=wy+(sp.model==='lion'?1.30:1.02)*sc;
+      const ry=Math.atan2(cam.px-hx,cam.pz-hz);
+      box(o,hx,hy,hz,0.24*sc,0.07,0.24*sc,[0.95,0.78,0.20],ry,0,0);
+      for(let i=0;i<5;i++){const a=i/5*Math.PI*2+ry;
+        box(o,hx+Math.cos(a)*0.11*sc,hy+0.10*sc,hz+Math.sin(a)*0.11*sc,0.045*sc,0.13*sc,0.045*sc,[1.0,0.86,0.28],ry,0,0);}
     }
     if(m.hp<m.maxHp){
       const by=wy+(sp.model==='lion'?1.9:1.6)*sc, ry2=Math.atan2(cam.px-m.x,cam.pz-m.z), frac=Math.max(0,m.hp/m.maxHp);
