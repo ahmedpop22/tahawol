@@ -136,12 +136,16 @@ uniform highp vec3 uFog;uniform highp vec3 uCam;uniform highp vec3 uSun;
 void main(){
   vec3 n=normalize(vN);
   vec3 V=normalize(uCam-vW);
+  vec3 rip=vec3(sin(vW.x*2.7+uT*1.9)*0.09,0.0,cos(vW.z*2.3-uT*1.5)*0.09);
+  vec3 n2=normalize(n+rip);
   vec3 Hv=normalize(V+uSun);
-  float spec=pow(max(dot(n,Hv),0.0),80.0);
-  float sp=fract(sin(dot(floor(vW.xz*6.0+vec2(uT*2.2,uT*1.4)),vec2(12.9898,78.233)))*43758.5453);
-  float twinkle=step(0.94,sp)*0.45;
+  float spec=pow(max(dot(n2,Hv),0.0),18.0);
+  float sp=fract(sin(dot(floor(vW.xz*5.0+vec2(uT*2.2,uT*1.4)),vec2(12.9898,78.233)))*43758.5453);
+  float twinkle=step(0.82,sp)*(0.35+0.65*step(0.94,sp));
+  vec3 Vf=normalize(vec3(V.x,0.0,V.z)),Sf=normalize(vec3(uSun.x,0.0,uSun.z));
+  float band=smoothstep(-0.15,0.75,dot(Vf,Sf));
   vec3 c=mix(vec3(0.10,0.42,0.62),vec3(0.32,0.78,0.88),clamp(n.y*0.5+0.5,0.0,1.0));
-  c+=vec3(1.0,0.96,0.86)*(spec*1.1+twinkle*0.35);
+  c+=vec3(1.0,0.96,0.86)*(spec*1.6+twinkle*band*0.7+spec*twinkle*2.5);
   float f=clamp((vD/120.0-0.35)/0.65,0.0,1.0);
   gl_FragColor=vec4(mix(c,uFog,f*f),0.92);
 }`);
@@ -348,21 +352,21 @@ const SFX={
   wolfDie(){tone(300,70,0.42,'sawtooth',0.11);noiseBurst(0.25,700,0.12)}
 };
 /* ---------- game state ---------- */
-const G={state:'intro',t:0,fps:60,hp:100,maxHp:100,xp:0,form:'human',roarCd:0,regenT:0,shake:0,atkCd:0,atkT:0,kills:0,dna:{},dnaCount:0};
+const G={state:'intro',t:0,fps:60,hp:130,maxHp:130,xp:0,form:'human',roarCd:0,regenT:0,shake:0,atkCd:0,atkT:0,kills:0,dna:{},dnaCount:0};
 const P={x:0,z:11,y:0,vy:0,ang:Math.PI,ground:true,phase:0,move:0,speed:6.4,turn:0};
 const cam={yaw:0.0,dist:8.2,h:3.8,px:0,py:0,pz:0};
 /* tiers: normal < rare < legendary < mythic. Add a species here and it exists in the data;
    set inMap:true to spawn it in the world (members + one King). */
 const TIERS={normal:'عادي',rare:'نادر',legendary:'ليجندري',mythic:'خرافي'};
 const SPECIES={
-  wolf:      {ar:'الذئب',      tier:'normal',    hp:90,  kingHp:240, dmg:7,  spd:6.2, model:'wolf', scale:1.00, kingScale:1.55, inMap:true, count:4},
+  wolf:      {ar:'الذئب',      tier:'normal',    hp:90,  kingHp:240, dmg:5,  spd:6.2, model:'wolf', scale:1.00, kingScale:1.55, inMap:true, count:4},
   fox:       {ar:'الثعلب',     tier:'normal',    hp:80,  kingHp:220, dmg:6,  spd:6.8, model:'wolf', scale:0.9,  kingScale:1.4,  inMap:false},
   monkey:    {ar:'القرد',      tier:'normal',    hp:95,  kingHp:250, dmg:7,  spd:6.0, model:'wolf', scale:0.95, kingScale:1.45, inMap:false},
   tiger:     {ar:'النمر',      tier:'rare',      hp:140, kingHp:380, dmg:11, spd:7.4, model:'lion', scale:1.02, kingScale:1.55, inMap:false},
   bear:      {ar:'الدب',       tier:'rare',      hp:180, kingHp:420, dmg:13, spd:5.6, model:'lion', scale:1.10, kingScale:1.6,  inMap:false},
   shark:     {ar:'القرش',      tier:'rare',      hp:150, kingHp:400, dmg:12, spd:7.0, model:'lion', scale:1.05, kingScale:1.6,  inMap:false},
   falcon:    {ar:'الصقر',      tier:'rare',      hp:120, kingHp:360, dmg:10, spd:8.0, model:'wolf', scale:1.0,  kingScale:1.5,  inMap:false},
-  lion:      {ar:'الأسد',      tier:'legendary', hp:170, kingHp:460, dmg:12, spd:7.0, model:'lion', scale:1.12, kingScale:1.65, inMap:true, count:3},
+  lion:      {ar:'الأسد',      tier:'legendary', hp:170, kingHp:460, dmg:9, spd:7.0, model:'lion', scale:1.12, kingScale:1.65, inMap:true, count:3},
   gorilla:   {ar:'الغوريلا',   tier:'legendary', hp:210, kingHp:520, dmg:15, spd:6.0, model:'lion', scale:1.18, kingScale:1.7,  inMap:false},
   whale:     {ar:'الحوت',      tier:'legendary', hp:260, kingHp:600, dmg:16, spd:5.2, model:'lion', scale:1.3,  kingScale:1.8,  inMap:false},
   dragon:    {ar:'التنين',     tier:'mythic',    hp:320, kingHp:900, dmg:20, spd:7.6, model:'lion', scale:1.35, kingScale:1.9,  inMap:false},
@@ -831,7 +835,7 @@ function update(dt){
     else if(m.stun<=0&&d>range+4&&m.st==='chase')m.st='patrol';
     const spd2=(m.st==='chase'?sp.spd:(m.st==='flee'?7.5:2.6))*(m.king?0.92:1);
     if(m.st==='chase'){
-      m.ang=Math.atan2(dx,dz);m.x+=dx/d*spd2*dt;m.z+=dz/d*spd2*dt;m.phase+=dt*(m.king?9:11);
+      m.ang=Math.atan2(dx,dz);const stopD=m.king?2.05:1.55;if(d>stopD){m.x+=dx/d*spd2*dt;m.z+=dz/d*spd2*dt;m.phase+=dt*(m.king?9:11);}
     }else{
       if(m.st==='patrol'&&Math.hypot(m.tx-m.x,m.tz-m.z)<1.6){const a=Math.random()*Math.PI*2,r=6+Math.random()*20;m.tx=Math.cos(a)*r;m.tz=Math.sin(a)*r}
       if(m.st==='flee'){
@@ -847,14 +851,18 @@ function update(dt){
     m.cool=Math.max(0,m.cool-dt);
     const biteR=m.king?1.9:1.35;
     if(d<biteR&&m.cool===0&&G.state==='play'){
-      m.cool=1.35;G.hp-=sp.dmg;G.regenT=4;SFX.hurt();G.shake=0.5;
+      m.cool=1.5;G.hp-=sp.dmg;G.regenT=3;SFX.hurt();G.shake=0.5;
       const a=Math.atan2(P.x-m.x,P.z-m.z);P.x+=Math.sin(a)*1.2;P.z+=Math.cos(a)*1.2;
       toast((m.king?'ملك '+sp.ar:'الذئب')+' عضّك! -'+sp.dmg,800);
       if(G.hp<=0)respawn();
     }
   });
+  for(let i=0;i<MOBS.length;i++){const a=MOBS[i];if(a.dead)continue;
+    for(let j=i+1;j<MOBS.length;j++){const b=MOBS[j];if(b.dead)continue;
+      const ddx=b.x-a.x,ddz=b.z-a.z,dd=Math.hypot(ddx,ddz)||0.001,sep=(a.king?1.7:1.25)+(b.king?1.7:1.25);
+      if(dd<sep){const push=(sep-dd)*0.5,ux=ddx/dd,uz=ddz/dd;a.x-=ux*push;a.z-=uz*push;b.x+=ux*push;b.z+=uz*push;}}}
   for(let i=prints.length-1;i>=0;i--){prints[i].life-=dt;if(prints[i].life<=0)prints.splice(i,1)}
-  if(G.regenT>0)G.regenT-=dt; else if(G.hp<G.maxHp)G.hp=Math.min(G.maxHp,G.hp+5*dt);
+  if(G.regenT>0)G.regenT-=dt; else if(G.hp<G.maxHp)G.hp=Math.min(G.maxHp,G.hp+7*dt);
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life-=dt;if(p.life<=0){parts.splice(i,1);continue}
     p.vy-=(p.dust?2.2:11)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vx*=0.98;p.vz*=0.98}
   if(camHold>0)camHold-=dt;
