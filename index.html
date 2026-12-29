@@ -357,11 +357,12 @@ const P6=prog(
 void main(){vUv=aP*0.5+0.5;gl_Position=vec4(aP,0.0,1.0);}`,
 `precision mediump float;varying vec2 vUv;uniform sampler2D uTex;uniform float uBlur;
 void main(){vec2 d=vUv-vec2(0.5,0.5);
-  vec3 c=texture2D(uTex,vUv).rgb*0.55;
-  c+=texture2D(uTex,vUv-d*uBlur*0.5).rgb*0.22;
-  c+=texture2D(uTex,vUv-d*uBlur).rgb*0.15;
-  c+=texture2D(uTex,vUv-d*uBlur*1.6).rgb*0.08;
-  gl_FragColor=vec4(c,1.0);}`);
+  vec3 c=vec3(0.0);
+  for(int i=0;i<8;i++){
+    float t=float(i)/7.0;
+    c+=texture2D(uTex,vUv-d*uBlur*t).rgb;
+  }
+  gl_FragColor=vec4(c*0.125,1.0);}`);
 const A6={pos:gl.getAttribLocation(P6,'aP')};
 const U6={tex:gl.getUniformLocation(P6,'uTex'),blur:gl.getUniformLocation(P6,'uBlur')};
 const fbTex=gl.createTexture(),fbDepth=gl.createRenderbuffer(),fbObj=gl.createFramebuffer();
@@ -547,11 +548,12 @@ function stoneCircle(x,z){
   const y=groundH(x,z);
   box(staticArr,x,y+0.22,z,0.7,0.22,0.7,[0.66,0.64,0.58],0.6);
 }
-WORLD.palms.forEach(a=>palm(a[0],a[1],a[2]));
+const SEGS=[];const seg=(f,x,z,r)=>{const s0=staticArr.length;f();if(staticArr.length>s0)SEGS.push([s0/9,staticArr.length/9,x,z,r])};
+WORLD.palms.forEach(a=>seg(()=>palm(a[0],a[1],a[2]),a[0],a[1],1.15*(a[2]||1)));
 WORLD.rocks.forEach(a=>rock(a[0],a[1],a[2]));
-WORLD.huts.forEach(a=>hut(a[0],a[1],a[2]));
-WORLD.gates.forEach(a=>gate(a[0],a[1],a[2]));
-WORLD.towers.forEach(a=>tower(a[0],a[1]));
+WORLD.huts.forEach(a=>seg(()=>hut(a[0],a[1],a[2]),a[0],a[1],2.2));
+WORLD.gates.forEach(a=>seg(()=>gate(a[0],a[1],a[2]),a[0],a[1],2.6));
+WORLD.towers.forEach(a=>seg(()=>tower(a[0],a[1]),a[0],a[1],2.4));
 WORLD.circles.forEach(a=>stoneCircle(a[0],a[1]));
 for(let i=0;i<WORLD.scatter;i++){const a=rnd(i)*Math.PI*2,r=12+rnd(i+9)*16;rock(Math.cos(a)*r,Math.sin(a)*r,0.6+rnd(i+3)*0.7)}
 /* wide-world scatter: deterministic, no extra bytes in the file */
@@ -571,8 +573,8 @@ for(let i=0;i<WORLD.scatter;i++){const a=rnd(i)*Math.PI*2,r=12+rnd(i+9)*16;rock(
     }
     return out;
   };
-  spots(78,46,150,11).forEach((p,i)=>{ if(p[2]<1.9) palm(p[0],p[1],0.85+rnd(i+40)*0.5); else tree(p[0],p[1],0.85+rnd(i+60)*0.45) });
-  spots(96,40,158,201).forEach((p,i)=>{ tree(p[0],p[1],0.8+rnd(i+90)*0.6) });
+  spots(78,46,150,11).forEach((p,i)=>{ if(p[2]<1.9) seg(()=>palm(p[0],p[1],0.85+rnd(i+40)*0.5),p[0],p[1],1.3); else seg(()=>tree(p[0],p[1],0.85+rnd(i+60)*0.45),p[0],p[1],1.3) });
+  spots(96,40,158,201).forEach((p,i)=>{ seg(()=>tree(p[0],p[1],0.8+rnd(i+90)*0.6),p[0],p[1],1.3) });
   spots(84,34,162,401).forEach((p,i)=>{ rock(p[0],p[1],0.7+rnd(i+120)*0.9) });
 })();
 /* ---------- gl buffers ---------- */
@@ -1112,12 +1114,12 @@ function update(dt){
     const step=Math.floor(P.phase/Math.PI);
     if(step!==G.lastStep){G.lastStep=step;addPrint(P.x,P.z,P.ang);}
     G.dustT=(G.dustT||0)+dt;
-    if(G.dustT>0.08){G.dustT=0;const gy=groundH(P.x,P.z);
+    if(G.dustT>9){G.dustT=0;const gy=groundH(P.x,P.z);
       parts.push({x:P.x+(Math.random()-0.5)*0.5,y:gy+0.06,z:P.z+(Math.random()-0.5)*0.5,
         vx:(Math.random()-0.5)*0.6,vy:0.45+Math.random()*0.55,vz:(Math.random()-0.5)*0.6,
-        life:0.55,max:0.55,col:[0.86,0.79,0.62],dust:1});}
+        life:0.45,max:0.45,col:[0.72,0.68,0.56],dust:1});}
   }else{P.phase+=dt*1.4;P.turn=lerp(P.turn,0,Math.min(1,dt*10))}
-  P.move=moving?len:0;
+  P.move=moving?len:0;G.moveSpd=moving?spd:0;
   const rr=Math.hypot(P.x,P.z);
   if(rr>172){P.x*=172/rr;P.z*=172/rr}
   for(const o of OBST){const dx=P.x-o[0],dz=P.z-o[1],d=Math.hypot(dx,dz),min=o[2]+0.45;
@@ -1184,7 +1186,7 @@ function update(dt){
   hud();
 }
 function addPrint(x,z,ang){
-  prints.push({x,z,y:groundH(x,z)+0.035,ang,life:7,max:7});
+  prints.push({x,z,y:groundH(x,z)+0.035,ang,life:2.2,max:2.2});
   if(prints.length>50)prints.shift();
 }
 
@@ -1210,14 +1212,14 @@ function buildDyn(){
   shadow(o,P.x,groundH(P.x,P.z),P.z,G.form==='lion'?1.0:0.6);
   MOBS.forEach(m=>{if(!m.dead)shadow(o,m.x,groundH(m.x,m.z),m.z,m.king?1.3:0.55)});
   prints.forEach(p=>{
-    const a=Math.max(0,p.life/p.max), g=groundCol(p.x,p.z), c=g.map(v=>v*(0.62+0.3*(1-a)));
+    const a=Math.max(0,p.life/p.max), g=groundCol(p.x,p.z), c=g.map(v=>v*(0.86+0.10*(1-a)));
     const ca=Math.cos(p.ang),sa=Math.sin(p.ang),y=p.y;
     const w=0.13,h=0.24;
     const c1=[p.x-ca*w-sa*h,y,p.z+sa*w-ca*h],c2=[p.x+ca*w-sa*h,y,p.z-sa*w-ca*h];
     const c3=[p.x+ca*w+sa*h,y,p.z-sa*w+ca*h],c4=[p.x-ca*w+sa*h,y,p.z+sa*w+ca*h];
     quad(o,c1,c2,c3,c4,[0,1,0],c);
   });
-  parts.forEach(p=>{const s=(p.dust?0.07:0.11)*(p.life/p.max)+0.025;box(o,p.x,p.y,p.z,s,s,s,p.col,0)});
+  parts.forEach(p=>{const s=(p.dust?0.022:0.11)*(p.life/p.max)+0.012;box(o,p.x,p.y,p.z,s,s,s,p.col,0)});
   MOBS.forEach(m=>{
     if(m.dead)return;
     const sp=SPECIES[m.sp], wy=groundH(m.x,m.z);
@@ -1322,7 +1324,12 @@ function draw(dt){
   gl.uniform3f(U1.fog,SKY[0],SKY[1],SKY[2]);
   gl.uniform1f(U1.fd,178);
   gl.uniform1f(U1.grain,1.0);
-  bindP1(staticBuf);gl.drawArrays(gl.TRIANGLES,0,staticCount);
+  bindP1(staticBuf);
+  {const ax=cam.px,az=cam.pz,dx=P.x-ax,dz=P.z-az,ll=dx*dx+dz*dz||1e-6;let cur=0;
+   for(let i=0;i<SEGS.length;i++){const s=SEGS[i];const t=((s[2]-ax)*dx+(s[3]-az)*dz)/ll;let oc=false;
+    if(t>0.12&&t<0.97){const px=ax+dx*t,pz=az+dz*t;if(Math.hypot(px-s[2],pz-s[3])<s[4])oc=true}
+    if(oc){if(s[0]>cur)gl.drawArrays(gl.TRIANGLES,cur,s[0]-cur);cur=s[1]}}
+   if(staticCount>cur)gl.drawArrays(gl.TRIANGLES,cur,staticCount-cur);}
   const nf=buildDyn();
   if(nf<=dynArr.length){
     gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);
@@ -1351,8 +1358,8 @@ function draw(dt){
   gl.enable(gl.DEPTH_TEST);
   gl.depthMask(true);gl.disable(gl.BLEND);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  const spd=Math.min(1,Math.abs(P.move||0)/9), bl=(G.blur||0);
-  G.blur=bl+(spd*0.016-bl)*Math.min(1,dt*6);
+  const spd=Math.min(1,(G.moveSpd||0)/9.4), bl=(G.blur||0);
+  G.blur=bl+(spd*0.014-bl)*Math.min(1,dt*6);
   gl.useProgram(P6);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fbTex);
   gl.uniform1i(U6.tex,0);
