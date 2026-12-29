@@ -1158,6 +1158,8 @@ function update(dt){
     if(m.flash>0)m.flash=Math.max(0,m.flash-dt);
     if(m.dead)return;
     const sp=SPECIES[m.sp];
+    if(m.hx===undefined||!isFinite(m.hx)||!isFinite(m.hz)){m.hx=m.x;m.hz=m.z;m.hr=40}
+    if(!isFinite(m.x)||!isFinite(m.z)){m.x=m.hx;m.z=m.hz}
     const dx=P.x-m.x,dz=P.z-m.z,d=Math.hypot(dx,dz)||0.001;
     if(m.stun>0)m.stun-=dt;
     const range=m.king?13:11;
@@ -1177,7 +1179,7 @@ function update(dt){
         m.ang=Math.atan2(ddx,ddz);m.x+=ddx/dd*spd2*dt;m.z+=ddz/dd*spd2*dt;m.phase+=dt*7;
       }
     }
-    const _rx=m.x-m.hx,_rz=m.z-m.hz,_rd=Math.hypot(_rx,_rz);if(_rd>m.hr){m.x=m.hx+_rx/_rd*m.hr;m.z=m.hz+_rz/_rd*m.hr}
+    const _rx=m.x-m.hx,_rz=m.z-m.hz,_rd=Math.hypot(_rx,_rz);if(_rd>m.hr&&_rd>0.001){m.x=m.hx+_rx/_rd*m.hr;m.z=m.hz+_rz/_rd*m.hr}
     m.cool=Math.max(0,m.cool-dt);
     const biteR=m.king?1.9:1.35;
     if(d<biteR&&m.cool===0&&G.state==='play'){
