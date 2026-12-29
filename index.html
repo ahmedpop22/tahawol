@@ -277,7 +277,7 @@ const P1=prog(
 varying vec3 vC;varying vec3 vN;varying vec3 vW;varying float vF;
 void main(){vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float sky=0.50+0.50*n.y;
 vC=aCol*(0.44*sky+0.60*d)+aCol*0.07;vN=n;vW=aPos;vF=length(aPos-uCam)/uFogD;gl_Position=uVP*vec4(aPos,1.0);}`,
-`precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vW;varying float vF;uniform highp vec3 uFog;uniform highp vec3 uCam;uniform highp float uGrain;
+`precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vW;varying float vF;uniform highp vec3 uFog;uniform highp vec3 uCam;uniform highp vec3 uSun;uniform highp float uGrain;
 void main(){vec3 V=normalize(uCam-vW);
 float rim=pow(1.0-max(dot(normalize(vN),V),0.0),3.0);
 vec3 c=vC+rim*0.16*vec3(0.75,0.86,1.0);
@@ -294,7 +294,8 @@ if(uGrain>0.5){
   c*=1.0+(sp-0.5)*0.10*fade;
 }
 float f=clamp((vF-0.42)/0.58,0.0,1.0);f=f*f;
-gl_FragColor=vec4(mix(c,uFog,f),1.0);}`);
+vec3 fogc=mix(uFog,vec3(1.0,0.96,0.86),max(dot(-V,uSun),0.0)*0.45);
+gl_FragColor=vec4(mix(c,fogc,f),1.0);}`);
 const P2=prog(
 `attribute vec2 aXZ;uniform mat4 uVP;uniform float uT;uniform vec3 uCam;
 varying vec3 vW;varying vec3 vN;varying float vD;
@@ -409,8 +410,19 @@ const OBST=[],CAMO=[];
   }
 })();
 /* props */
+function shq(arr,x,z,r,len){
+  const l=Math.hypot(0.42,0.43), ux=-0.42/l, uz=-0.43/l, px=-uz, pz=ux;
+  const col=groundCol(x,z).map(v=>v*0.72);
+  const mk=(X,Z)=>[X,groundH(X,Z)+0.06,Z];
+  const r2=r*0.55;
+  const A=mk(x+px*r,z+pz*r),B=mk(x-px*r,z-pz*r),C=mk(x-px*r2+ux*len,z-pz*r2+uz*len),D=mk(x+px*r2+ux*len,z+pz*r2+uz*len);
+  quad(arr,A,B,C,D,[0,1,0],col);
+  const up=v=>[v[0],v[1]+0.004,v[2]];
+  quad(arr,up(A),up(C),up(B),up(D),[0,1,0],col);
+}
 function palm(x,z,s){
   const y=groundH(x,z);s=s||1;OBST.push([x,z,1.0*s]);CAMO.push([x,z,1.0*s]);
+  shq(staticArr,x,z,1.1*s,1.7*s);
   const trunk=[0.42,0.33,0.20],leaf=[0.24,0.55,0.28],leaf2=[0.30,0.66,0.32];
   let cx=x,cz=z,cy=y;
   for(let i=0;i<4;i++){box(staticArr,cx,cy+0.9*s,cz,0.26*s,0.95*s,0.26*s,trunk,i*0.4);cy+=1.75*s;cx+=0.10*s;cz+=0.06*s}
@@ -422,7 +434,7 @@ function palm(x,z,s){
   box(staticArr,cx,cy+0.32*s,cz,0.30*s,0.26*s,0.30*s,leaf2,0.3);
 }
 function rock(x,z,s){
-  const y=groundH(x,z);s=s||1;OBST.push([x,z,0.85*s]);const c=[0.55,0.54,0.50],c2=[0.47,0.46,0.43];
+  const y=groundH(x,z);s=s||1;OBST.push([x,z,0.85*s]);shq(staticArr,x,z,0.9*s,1.0*s);const c=[0.55,0.54,0.50],c2=[0.47,0.46,0.43];
   box(staticArr,x,y+0.42*s,z,0.85*s,0.55*s,0.72*s,c,0.4);
   box(staticArr,x+0.35*s,y+0.95*s,z-0.15*s,0.5*s,0.4*s,0.45*s,c2,1.1);
   box(staticArr,x-0.4*s,y+0.35*s,z+0.35*s,0.45*s,0.34*s,0.4*s,c2,2.2);
@@ -443,6 +455,7 @@ function gate(x,z,ry){
 }
 function tree(x,z,s){
   const y=groundH(x,z);s=s||1;OBST.push([x,z,1.25*s]);CAMO.push([x,z,1.25*s]);
+  shq(staticArr,x,z,1.3*s,2.0*s);
   const bark=[0.36,0.27,0.18],leaf=[0.20,0.47,0.26],leaf2=[0.25,0.56,0.30];
   box(staticArr,x,y+1.1*s,z,0.34*s,1.2*s,0.34*s,bark,0.3);
   for(let i=0;i<3;i++){
