@@ -48,6 +48,8 @@
   #win h2{font-size:clamp(26px,8vw,40px);color:#ffd76a;text-shadow:0 0 20px rgba(255,200,60,.5)}
   #win p{font-size:16px;opacity:.92;line-height:1.6}
   #cont{pointer-events:auto;margin-top:6px;padding:14px 40px;border-radius:999px;font-size:18px;font-weight:800;color:#0a1520;background:#ffd76a;border:none}
+  #revert{position:absolute;left:14px;bottom:calc(168px + env(safe-area-inset-bottom));padding:10px 16px;border-radius:999px;background:rgba(8,20,34,.62);border:1px solid rgba(255,255,255,.22);font-size:13px;font-weight:800;pointer-events:auto;display:none}
+  #revert.show{display:block}
   #compass{position:absolute;top:calc(118px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:38px;height:38px;border-radius:50%;background:rgba(8,20,34,.5);border:1px solid rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:15px;color:#8ff4ff;transition:opacity .4s}
   #hint{transition:opacity 1s;position:absolute;bottom:calc(160px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:12px;opacity:.75;white-space:nowrap}
 </style>
@@ -55,9 +57,10 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud">
-  <div id="crystals" class="panel"><span>بلورات</span><i class="gem"></i><i class="gem"></i><i class="gem"></i><i class="gem"></i><i class="gem"></i></div>
+  <div id="crystals" class="panel"><span>DNA</span><i class="gem"></i><i class="gem"></i><i class="gem"></i><i class="gem"></i></div>
   <div id="healthWrap" class="panel"><span>الصحة</span><div id="hbar"><div id="hfill"></div></div><span id="xp">XP 0</span><span id="wl">ذئاب 0/5</span></div>
   <div id="compass"><div id="arrow">▲</div></div>
+  <div id="revert">ارجع آدمي</div>
   <div id="mission">اجمع 5 بلورات طاقة</div>
   <div id="toasts"></div>
   <div id="stickZone"><div id="stick"><div id="knob"></div></div></div>
@@ -103,11 +106,18 @@ function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShade
 function prog(v,f){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))console.error(gl.getProgramInfoLog(p));return p}
 const P1=prog(
 `attribute vec3 aPos;attribute vec3 aNor;attribute vec3 aCol;uniform mat4 uVP;uniform vec3 uSun,uCam,uFog;uniform float uFogD;
-varying vec3 vC;varying float vF;
+varying vec3 vC;varying vec3 vN;varying vec3 vW;varying float vF;
 void main(){vec3 n=normalize(aNor);float d=max(dot(n,uSun),0.0);float sky=0.50+0.50*n.y;
-vec3 c=aCol*(0.42*sky+0.62*d)+aCol*0.06;vC=c;vF=length(aPos-uCam)/uFogD;gl_Position=uVP*vec4(aPos,1.0);}`,
-`precision mediump float;varying vec3 vC;varying float vF;uniform vec3 uFog;
-void main(){float f=clamp((vF-0.42)/0.58,0.0,1.0);f=f*f;gl_FragColor=vec4(mix(vC,uFog,f),1.0);}`);
+vC=aCol*(0.44*sky+0.60*d)+aCol*0.07;vN=n;vW=aPos;vF=length(aPos-uCam)/uFogD;gl_Position=uVP*vec4(aPos,1.0);}`,
+`precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vW;varying float vF;uniform vec3 uFog;uniform vec3 uCam;
+void main(){vec3 V=normalize(uCam-vW);
+float rim=pow(1.0-max(dot(normalize(vN),V),0.0),3.0);
+vec3 c=vC+rim*0.16*vec3(0.75,0.86,1.0);
+float grain=fract(sin(dot(floor(vW.xz*4.0),vec2(12.9898,78.233)))*43758.5453);
+float blotch=fract(sin(dot(floor(vW.xz*0.4),vec2(4.1,7.7)))*2137.0);
+c*=0.94+0.12*grain+0.05*blotch;
+float f=clamp((vF-0.42)/0.58,0.0,1.0);f=f*f;
+gl_FragColor=vec4(mix(c,uFog,f),1.0);}`);
 const P2=prog(
 `attribute vec2 aXZ;uniform mat4 uVP;uniform float uT;uniform vec3 uCam;
 varying float vH;varying float vD;
@@ -118,6 +128,13 @@ void main(){vec3 c=mix(vec3(0.10,0.42,0.62),vec3(0.32,0.78,0.88),clamp(vH*3.0+0.
 float f=clamp((vD/95.0-0.35)/0.65,0.0,1.0);gl_FragColor=vec4(mix(c,uFog,f*f),0.86);}`);
 const A1={pos:gl.getAttribLocation(P1,'aPos'),nor:gl.getAttribLocation(P1,'aNor'),col:gl.getAttribLocation(P1,'aCol')};
 const U1={vp:gl.getUniformLocation(P1,'uVP'),sun:gl.getUniformLocation(P1,'uSun'),cam:gl.getUniformLocation(P1,'uCam'),fog:gl.getUniformLocation(P1,'uFog'),fd:gl.getUniformLocation(P1,'uFogD')};
+const P4=prog(
+`attribute vec3 aPos;attribute vec3 aCol;uniform mat4 uVP;varying vec3 vC;
+void main(){vC=aCol;gl_Position=uVP*vec4(aPos,1.0);}`,
+`precision mediump float;varying vec3 vC;
+void main(){gl_FragColor=vec4(vC,1.0);}`);
+const A4={pos:gl.getAttribLocation(P4,'aPos'),col:gl.getAttribLocation(P4,'aCol')};
+const U4={vp:gl.getUniformLocation(P4,'uVP')};
 const A2={xz:gl.getAttribLocation(P2,'aXZ')};
 const U2={vp:gl.getUniformLocation(P2,'uVP'),t:gl.getUniformLocation(P2,'uT'),cam:gl.getUniformLocation(P2,'uCam'),fog:gl.getUniformLocation(P2,'uFog')};
 /* ---------- mesh builders (interleaved pos,nor,col) ---------- */
@@ -220,12 +237,45 @@ function gate(x,z,ry){
   box(staticArr,x,y+4.3,z,2.8,0.5,0.6,[0.66,0.64,0.58],ry);
   box(staticArr,x,y+4.85,z,0.9,0.35,0.45,[0.72,0.70,0.62],ry);
 }
-palm(-9,8);palm(-13,12,1.1);palm(8,12);palm(15,5);palm(5,-11);palm(-7,-14,1.15);palm(18,-8);palm(-18,-4);palm(3,19,0.9);palm(-22,10,1.05);palm(23,12,0.95);palm(-3,-22,1.05);
-palm(-16,-18,1.0);palm(12,-18,1.05);palm(21,20,0.9);palm(-24,-9,1.0);palm(9,25,1.0);palm(-27,17,0.95);
-rock(-5,4,1.1);rock(11,3);rock(13,-4,1.2);rock(-15,1);rock(0,-8,0.9);rock(-11,-9,1.15);rock(20,1);rock(4,15,1.1);rock(-19,15);
-hut(-12,17,0.3);hut(-16,13,-0.4);hut(12,16,0.15);hut(20,-14,0.6);
-gate(0,0,0.15);
-for(let i=0;i<22;i++){const a=rnd(i)*Math.PI*2,r=12+rnd(i+9)*16;rock(Math.cos(a)*r,Math.sin(a)*r,0.6+rnd(i+3)*0.7)}
+const WORLD={
+  palms:[[-9,8],[-13,12,1.1],[8,12],[15,5],[5,-11],[-7,-14,1.15],[18,-8],[-18,-4],[3,19,0.9],[-22,10,1.05],[23,12,0.95],[-3,-22,1.05],[-16,-18,1.0],[12,-18,1.05],[21,20,0.9],[-24,-9,1.0],[9,25,1.0],[-27,17,0.95],[-6,26,0.9],[27,-2,1.0]],
+  rocks:[[-5,4,1.1],[11,3],[13,-4,1.2],[-15,1],[0,-8,0.9],[-11,-9,1.15],[20,1],[4,15,1.1],[-19,15],[26,-16],[-26,-14,1.1]],
+  huts:[[-12,17,0.3],[-16,13,-0.4],[12,16,0.15],[20,-14,0.6]],
+  gates:[[0,0,0.15]],
+  towers:[[-19,-16]],
+  circles:[[15,-20]],
+  scatter:22
+};
+function tower(x,z){
+  const y=groundH(x,z);OBST.push([x,z,2.4]);
+  const c=[0.62,0.60,0.55],c2=[0.52,0.50,0.46],c3=[0.70,0.68,0.62];
+  for(let i=0;i<3;i++){
+    const w=1.5-i*0.28;
+    box(staticArr,x,y+1.0+i*1.9,z,w,0.95,w,i%2?c:c2,0.2*i);
+    box(staticArr,x,y+1.95+i*1.9,z,w+0.18,0.12,w+0.18,c3,0.2*i);
+  }
+  box(staticArr,x,y+6.1,z,0.85,0.12,0.85,c3,0);
+  box(staticArr,x,y+6.35,z,0.5,0.25,0.5,[0.80,0.55,0.22],0.4);
+}
+function stoneCircle(x,z){
+  OBST.push([x,z,0.6]);
+  for(let i=0;i<9;i++){
+    const a=i/9*Math.PI*2, r=4.2;
+    const sx=x+Math.cos(a)*r, sz=z+Math.sin(a)*r, y=groundH(sx,sz);
+    OBST.push([sx,sz,0.55]);
+    box(staticArr,sx,y+0.85,sz,0.42,0.85,0.32,[0.58,0.57,0.53],a);
+    box(staticArr,sx,y+1.78,sz,0.46,0.12,0.36,[0.66,0.65,0.60],a);
+  }
+  const y=groundH(x,z);
+  box(staticArr,x,y+0.22,z,0.7,0.22,0.7,[0.66,0.64,0.58],0.6);
+}
+WORLD.palms.forEach(a=>palm(a[0],a[1],a[2]));
+WORLD.rocks.forEach(a=>rock(a[0],a[1],a[2]));
+WORLD.huts.forEach(a=>hut(a[0],a[1],a[2]));
+WORLD.gates.forEach(a=>gate(a[0],a[1],a[2]));
+WORLD.towers.forEach(a=>tower(a[0],a[1]));
+WORLD.circles.forEach(a=>stoneCircle(a[0],a[1]));
+for(let i=0;i<WORLD.scatter;i++){const a=rnd(i)*Math.PI*2,r=12+rnd(i+9)*16;rock(Math.cos(a)*r,Math.sin(a)*r,0.6+rnd(i+3)*0.7)}
 /* ---------- gl buffers ---------- */
 function mkBuf(arr){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);return b}
 const staticBuf=mkBuf(staticArr), staticCount=staticArr.length/9;
@@ -235,6 +285,26 @@ const dynBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,dynBuf);gl.bufferDa
 const waterArr=[];{const S=110,ST=7;
   for(let i=-S;i<S;i+=ST)for(let j=-S;j<S;j+=ST){waterArr.push(i,j,i+ST,j,i+ST,j+ST,i,j,i+ST,j+ST,i,j+ST)}}
 const waterBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,waterBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(waterArr),gl.STATIC_DRAW);
+/* sky dome */
+const skyArr=[];
+(function(){
+  const R=150,rings=10,segs=18;
+  const C=p=>{const t=Math.pow(p/(Math.PI*0.52),0.85);return [lerp(0.80,0.17,t),lerp(0.89,0.40,t),lerp(0.98,0.80,t)]};
+  const P=(p,a)=>[Math.cos(a)*Math.sin(p)*R,Math.cos(p)*R,Math.sin(a)*Math.sin(p)*R];
+  for(let i=0;i<rings;i++){
+    const p0=i/rings*Math.PI*0.52,p1=(i+1)/rings*Math.PI*0.52,c0=C(p0),c1=C(p1);
+    for(let j=0;j<segs;j++){
+      const a0=j/segs*Math.PI*2,a1=(j+1)/segs*Math.PI*2;
+      const V=[P(p0,a0),P(p0,a1),P(p1,a1),P(p1,a0)];
+      const Cc=[c0,c1,c1,c0];
+      for(const t of [[0,1,2],[0,2,3]])for(const k of t){
+        const v=V[k],n=[-v[0],-v[1],-v[2]],l=Math.hypot(n[0],n[1],n[2])||1;
+        skyArr.push(v[0],v[1],v[2],n[0]/l,n[1]/l,n[2]/l,Cc[k][0],Cc[k][1],Cc[k][2]);
+      }
+    }
+  }
+})();
+const skyBuf=mkBuf(skyArr), skyCount=skyArr.length/9;
 /* ---------- audio (tiny synth, no files) ---------- */
 let AC=null;
 function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
@@ -259,160 +329,257 @@ const SFX={
   wolfDie(){tone(300,70,0.42,'sawtooth',0.11);noiseBurst(0.25,700,0.12)}
 };
 /* ---------- game state ---------- */
-const G={state:'intro',t:0,fps:60,crystals:0,hp:100,maxHp:100,xp:0,form:'human',lion:false,roarCd:0,regenT:0,transT:0,shake:0,atkCd:0,atkT:0,kills:0,wolfTotal:5,abilityReady:false,wave:0};
+const G={state:'intro',t:0,fps:60,hp:100,maxHp:100,xp:0,form:'human',roarCd:0,regenT:0,shake:0,atkCd:0,atkT:0,kills:0,dna:{},dnaCount:0};
 const P={x:0,z:11,y:0,vy:0,ang:Math.PI,ground:true,phase:0,move:0,speed:6.4,turn:0};
 const cam={yaw:0.0,dist:8.2,h:3.8,px:0,py:0,pz:0};
-const CRY=[[12,-16],[-18,-7],[24,11],[-10,21],[2,-25]].map((p,i)=>({x:p[0],z:p[1],y:0,got:false,ph:i*1.3}));
-const WOLVES=[[-10,-4],[16,-13],[-21,7],[6,18],[-3,-18]].map((p,i)=>({x:p[0],z:p[1],ang:0,st:'patrol',tx:p[0],tz:p[1],cool:0,vx:0,vz:0,ph:i*2,hp:100,maxHp:100,dead:false,flash:0,stun:0,phase:0}));
-WOLVES.forEach(w=>{w.tx=w.x;w.tz=w.z});
+/* tiers: normal < rare < legendary < mythic. Add a species here and it exists in the data;
+   set inMap:true to spawn it in the world (members + one King). */
+const TIERS={normal:'عادي',rare:'نادر',legendary:'ليجندري',mythic:'خرافي'};
+const SPECIES={
+  wolf:      {ar:'الذئب',      tier:'normal',    hp:90,  kingHp:240, dmg:7,  spd:6.2, model:'wolf', scale:1.00, kingScale:1.55, inMap:true, count:4},
+  fox:       {ar:'الثعلب',     tier:'normal',    hp:80,  kingHp:220, dmg:6,  spd:6.8, model:'wolf', scale:0.9,  kingScale:1.4,  inMap:false},
+  monkey:    {ar:'القرد',      tier:'normal',    hp:95,  kingHp:250, dmg:7,  spd:6.0, model:'wolf', scale:0.95, kingScale:1.45, inMap:false},
+  tiger:     {ar:'النمر',      tier:'rare',      hp:140, kingHp:380, dmg:11, spd:7.4, model:'lion', scale:1.02, kingScale:1.55, inMap:false},
+  bear:      {ar:'الدب',       tier:'rare',      hp:180, kingHp:420, dmg:13, spd:5.6, model:'lion', scale:1.10, kingScale:1.6,  inMap:false},
+  shark:     {ar:'القرش',      tier:'rare',      hp:150, kingHp:400, dmg:12, spd:7.0, model:'lion', scale:1.05, kingScale:1.6,  inMap:false},
+  falcon:    {ar:'الصقر',      tier:'rare',      hp:120, kingHp:360, dmg:10, spd:8.0, model:'wolf', scale:1.0,  kingScale:1.5,  inMap:false},
+  lion:      {ar:'الأسد',      tier:'legendary', hp:170, kingHp:460, dmg:12, spd:7.0, model:'lion', scale:1.12, kingScale:1.65, inMap:true, count:3},
+  gorilla:   {ar:'الغوريلا',   tier:'legendary', hp:210, kingHp:520, dmg:15, spd:6.0, model:'lion', scale:1.18, kingScale:1.7,  inMap:false},
+  whale:     {ar:'الحوت',      tier:'legendary', hp:260, kingHp:600, dmg:16, spd:5.2, model:'lion', scale:1.3,  kingScale:1.8,  inMap:false},
+  dragon:    {ar:'التنين',     tier:'mythic',    hp:320, kingHp:900, dmg:20, spd:7.6, model:'lion', scale:1.35, kingScale:1.9,  inMap:false},
+  trex:      {ar:'التيريكس',   tier:'mythic',    hp:340, kingHp:950, dmg:22, spd:6.4, model:'lion', scale:1.4,  kingScale:2.0,  inMap:false},
+  megalodon: {ar:'الميجالودون',tier:'mythic',    hp:360, kingHp:1000,dmg:24, spd:6.0, model:'lion', scale:1.5,  kingScale:2.1,  inMap:false},
+  kong:      {ar:'كونج',       tier:'mythic',    hp:380, kingHp:1100,dmg:26, spd:6.2, model:'lion', scale:1.55, kingScale:2.2,  inMap:false}
+};
+const SPECIES_LIST=Object.keys(SPECIES);
+const SPAWNS={wolf:[[-10,-4],[16,-13],[-21,7],[6,18]],lion:[[-6,22],[20,-6],[-18,-12]]};
+const KING_SPAWN={wolf:[-14,15],lion:[8,-20]};
+const MOBS=[];
+SPECIES_LIST.forEach(k=>{
+  const sp=SPECIES[k];if(!sp.inMap)return;
+  (SPAWNS[k]||[]).forEach(p=>MOBS.push({sp:k,king:false,x:p[0],z:p[1],hp:sp.hp,maxHp:sp.hp,ang:0,st:'patrol',tx:p[0],tz:p[1],cool:0,vx:0,vz:0,phase:0,dead:false,flash:0,stun:0}));
+  const q=KING_SPAWN[k]||[0,-25];
+  MOBS.push({sp:k,king:true,x:q[0],z:q[1],hp:sp.kingHp,maxHp:sp.kingHp,ang:0,st:'patrol',tx:q[0],tz:q[1],cool:0,vx:0,vz:0,phase:0,dead:false,flash:0,stun:0});
+});
 const parts=[];
+const prints=[];
 const input={sx:0,sy:0,keys:{}};
-/* ---------- character art ---------- */
-function box2(o,cx,cy,cz,hx,hy,hz,col,ry,rx,rz){
-  const cr=Math.cos(rx||0),sr=Math.sin(rx||0),cz2=Math.cos(rz||0),sz2=Math.sin(rz||0);
-  const ca=Math.cos(ry||0),sa=Math.sin(ry||0);
-  const V=[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]];
-  const tf=(x,y,z)=>{
-    const x1=x*cz2-y*sz2, y1=x*sz2+y*cz2;
-    const y2=y1*cr-z*sr, z2=y1*sr+z*cr;
-    return [cx+x1*ca-z2*sa, cy+y2, cz+x1*sa+z2*ca];
-  };
-  const W=V.map(v=>tf(v[0],v[1],v[2]));
-  const F=[[0,1,2,3,[0,0,-1]],[5,4,7,6,[0,0,1]],[4,0,3,7,[-1,0,0]],[1,5,6,2,[1,0,0]],[3,2,6,7,[0,1,0]],[4,5,1,0,[0,-1,0]]];
-  for(const f of F){
-    const n0=f[4];
-    const nx0=n0[0]*cz2-n0[1]*sz2, ny0=n0[0]*sz2+n0[1]*cz2;
-    const ny=ny0*cr-n0[2]*sr, nz=ny0*sr+n0[2]*cr;
-    const n=[nx0*ca-nz*sa, ny, nx0*sa+nz*ca];
-    const k=1+(((n0[0]+n0[1]*2+n0[2]*3)%3)*0.035);
-    const c=[col[0]*k,col[1]*k,col[2]*k];
-    const a=W[f[0]],b=W[f[1]],cc=W[f[2]],d=W[f[3]];
-    for(const v of [a,b,cc,a,cc,d])o.push(v[0],v[1],v[2],n[0],n[1],n[2],c[0],c[1],c[2]);
+
+/* ---------- shapes ---------- */
+function pushV(o,p,n,col){o.push(p[0],p[1],p[2],n[0],n[1],n[2],col[0],col[1],col[2])}
+function ellip(o,cx,cy,cz,rx,ry,rz,col,segs,rings,phiMax){
+  segs=segs||8;rings=rings||5;phiMax=phiMax||Math.PI;
+  const V=[],N=[];
+  for(let i=0;i<=rings;i++){
+    const phi=i/rings*phiMax, sy=Math.cos(phi), rr=Math.sin(phi);
+    for(let j=0;j<=segs;j++){
+      const th=j/segs*Math.PI*2, nx=Math.cos(th)*rr, ny=sy, nz=Math.sin(th)*rr;
+      V.push([cx+nx*rx,cy+ny*ry,cz+nz*rz]);
+      let n=[nx/rx,ny/ry,nz/rz];const l=Math.hypot(n[0],n[1],n[2])||1;
+      N.push([n[0]/l,n[1]/l,n[2]/l]);
+    }
+  }
+  for(let i=0;i<rings;i++)for(let j=0;j<segs;j++){
+    const a=i*(segs+1)+j,b=a+1,c=a+segs+1,d=c+1;
+    for(const t of [[a,c,b],[b,c,d]])for(const k of t)pushV(o,V[k],N[k],col);
   }
 }
-function seg(o,px,py,pz,pitch,len,w,h,col){
-  const cy=py-Math.cos(pitch)*len/2, cz=pz-Math.sin(pitch)*len/2;
-  box2(o,px,cy,cz,w,len/2,h,col,0,pitch);
-  return [px, py-Math.cos(pitch)*len, pz-Math.sin(pitch)*len];
+function tube(o,p0,p1,r0,r1,col,segs){
+  segs=segs||7;
+  let ax=p1[0]-p0[0],ay=p1[1]-p0[1],az=p1[2]-p0[2];
+  const L=Math.hypot(ax,ay,az)||1;ax/=L;ay/=L;az/=L;
+  let ux=0,uy=1,uz=0;if(Math.abs(ay)>0.9){ux=1;uy=0;uz=0}
+  let bx=uy*az-uz*ay,by=uz*ax-ux*az,bz=ux*ay-uy*ax;
+  let bl=Math.hypot(bx,by,bz)||1;bx/=bl;by/=bl;bz/=bl;
+  const cx2=ay*bz-az*by,cy2=az*bx-ax*bz,cz2=ax*by-ay*bx;
+  const ring=(p,r)=>{const arr=[];for(let j=0;j<=segs;j++){
+    const th=j/segs*Math.PI*2,c=Math.cos(th),s=Math.sin(th);
+    const nx=bx*c+cx2*s,ny=by*c+cy2*s,nz=bz*c+cz2*s;
+    arr.push([[p[0]+nx*r,p[1]+ny*r,p[2]+nz*r],[nx,ny,nz]]);}
+    return arr};
+  const A=ring(p0,r0),B=ring(p1,r1);
+  for(let j=0;j<segs;j++){
+    const a=A[j],b=A[j+1],c=B[j+1],d=B[j],q=[a,b,c,d];
+    for(const t of [[0,1,2],[0,2,3]])for(const k of t)pushV(o,q[k][0],q[k][1],col);
+  }
 }
-function emit(dst,src,x,y,z,ang){
-  const ca=Math.cos(ang),sa=Math.sin(ang);
+function jointEnd(p,pitch,len){return [p[0],p[1]-Math.cos(pitch)*len,p[2]-Math.sin(pitch)*len]}
+function limb(o,p0,p1,r0,r1,col){tube(o,p0,p1,r0,r1,col);ellip(o,p1[0],p1[1],p1[2],r1,r1,r1,col,6,3)}
+function ball(o,p,r,col){ellip(o,p[0],p[1],p[2],r,r,r,col,7,4)}
+/* ---------- characters ---------- */
+function emit(dst,src,x,y,z,ang,scale){
+  const ca=Math.cos(ang),sa=Math.sin(ang),sc=scale||1;
   for(let i=0;i<src.length;i+=9){
-    const px=src[i],py=src[i+1],pz=src[i+2],nx=src[i+3],ny=src[i+4],nz=src[i+5];
+    const px=src[i]*sc,py=src[i+1]*sc,pz=src[i+2]*sc;
+    const nx=src[i+3],ny=src[i+4],nz=src[i+5];
     dst.push(x+px*ca+pz*sa, y+py, z-px*sa+pz*ca, nx*ca+nz*sa, ny, -nx*sa+nz*ca, src[i+6],src[i+7],src[i+8]);
   }
 }
 const tmpV=[];
-function buildHero(o,phase,amp,atk,manlion){
-  const bob=Math.abs(Math.cos(phase))*0.06*amp;
-  const sc=manlion?1.12:1.0;
-  const hipY=(manlion?1.02:0.90)+bob;
-  const lean=0.09*amp+atk*0.30;
-  const skin=manlion?[0.90,0.66,0.28]:[0.94,0.77,0.57];
-  const cloth=manlion?[0.80,0.55,0.20]:[0.20,0.42,0.86];
-  const dark=manlion?[0.42,0.26,0.10]:[0.17,0.25,0.43];
-  const gold=[0.88,0.73,0.30];
-  box2(o,0,hipY+0.40*sc,0.01,0.30*sc,0.40*sc,0.20*sc,cloth,0,lean);
-  box2(o,0,hipY+0.01,0.01,0.31*sc,0.07,0.21*sc,dark,0,lean*0.6);
-  const hY=hipY+0.94*sc, hZ=0.03+Math.sin(lean)*0.42;
+function buildHuman(o,phase,amp,atk,manlion){
+  const bob=Math.abs(Math.cos(phase))*0.05*amp;
+  const hipY=(manlion?1.00:0.90)+bob;
+  const lean=0.07*amp+atk*0.28;
+  const skin=manlion?[0.91,0.67,0.30]:[0.95,0.79,0.62];
+  const skin2=manlion?[0.84,0.60,0.25]:[0.90,0.72,0.55];
+  const cloth=manlion?[0.82,0.56,0.20]:[0.22,0.44,0.88];
+  const cloth2=manlion?[0.70,0.46,0.16]:[0.18,0.36,0.74];
+  const dark=manlion?[0.40,0.25,0.10]:[0.16,0.23,0.40];
+  const hairC=manlion?[0.55,0.33,0.12]:[0.16,0.12,0.10];
+  const gold=[0.90,0.75,0.32];
+  const sc=manlion?1.10:1.0;
+  const hip=[0,hipY,0];
+  // torso: waist + chest
+  ellip(o,0,hipY+0.20,0.01,0.25*sc,0.22*sc,0.17*sc,cloth,8,4);
+  ellip(o,0,hipY+0.50,0.01+lean*0.12,0.30*sc,0.26*sc,0.20*sc,cloth,9,5);
+  ellip(o,0,hipY+0.04,0.01,0.26*sc,0.07,0.19*sc,dark,8,3);
+  // neck + head
+  const hY=hipY+0.86*sc, hZ=0.02+lean*0.30;
+  tube(o,[0,hipY+0.66*sc,hZ-0.02],[0,hY-0.16*sc,hZ],0.10*sc,0.09*sc,skin2,7);
+  ellip(o,0,hY,hZ,0.215*sc,0.245*sc,0.215*sc,skin,9,6);
   if(manlion){
-    box2(o,0,hY+0.02,hZ-0.04,0.44,0.36,0.18,[0.60,0.36,0.12],0,lean*0.8);
-    box2(o,0,hY,hZ+0.04,0.26,0.25,0.26,skin,0,lean*0.8);
-    box2(o,0,hY+0.05,hZ+0.24,0.15,0.11,0.13,[0.96,0.86,0.66],0,lean*0.8);
-    box2(o,0,hY+0.09,hZ+0.33,0.05,0.04,0.04,[0.18,0.11,0.07],0,0);
-    box2(o,-0.10,hY+0.14,hZ+0.24,0.04,0.04,0.03,[0.14,0.09,0.05],0,0);
-    box2(o,0.10,hY+0.14,hZ+0.24,0.04,0.04,0.03,[0.14,0.09,0.05],0,0);
-    box2(o,-0.21,hY+0.25,hZ-0.03,0.06,0.07,0.06,[0.56,0.33,0.11],0,0);
-    box2(o,0.21,hY+0.25,hZ-0.03,0.06,0.07,0.06,[0.56,0.33,0.11],0,0);
-    box2(o,0,hipY+0.04,-0.26,0.05,0.05,0.22,[0.80,0.55,0.20],0,-0.55);
-    box2(o,0,hipY-0.05,-0.50,0.09,0.09,0.09,[0.30,0.18,0.08],0,0);
+    ellip(o,0,hY+0.01,hZ-0.10,0.40,0.40,0.20,[0.63,0.39,0.14],10,5);
+    ellip(o,0,hY+0.01,hZ-0.20,0.34,0.34,0.12,[0.55,0.33,0.11],9,4);
+    ellip(o,0,hY-0.04,hZ+0.19,0.13,0.11,0.12,[0.97,0.88,0.70],7,4);
+    ellip(o,0,hY-0.01,hZ+0.29,0.055,0.045,0.05,[0.20,0.12,0.08],6,3);
+    ellip(o,-0.085,hY+0.09,hZ+0.19,0.035,0.035,0.025,[0.12,0.09,0.06],5,3);
+    ellip(o,0.085,hY+0.09,hZ+0.19,0.035,0.035,0.025,[0.12,0.09,0.06],5,3);
+    ellip(o,-0.20,hY+0.20,hZ-0.04,0.07,0.08,0.06,[0.58,0.35,0.12],6,3);
+    ellip(o,0.20,hY+0.20,hZ-0.04,0.07,0.08,0.06,[0.58,0.35,0.12],6,3);
   }else{
-    box2(o,0,hY,hZ,0.22,0.22,0.22,skin,0,lean*0.8);
-    box2(o,0,hY+0.20,hZ,0.23,0.07,0.23,[0.18,0.13,0.10],0,0);
-    box2(o,0,hY+0.04,hZ-0.21,0.20,0.14,0.05,[0.18,0.13,0.10],0,0);
-    box2(o,-0.09,hY+0.04,hZ+0.22,0.04,0.04,0.02,[0.12,0.09,0.07],0,0);
-    box2(o,0.09,hY+0.04,hZ+0.22,0.04,0.04,0.02,[0.12,0.09,0.07],0,0);
+    ellip(o,0,hY+0.09,hZ-0.03,0.222*sc,0.20*sc,0.225*sc,hairC,9,5,Math.PI*0.62);
+    ellip(o,0,hY-0.02,hZ-0.16,0.20*sc,0.17*sc,0.10*sc,hairC,8,4);
+    ellip(o,-0.075,hY+0.03,hZ+0.19,0.032,0.038,0.022,[0.12,0.10,0.09],5,3);
+    ellip(o,0.075,hY+0.03,hZ+0.19,0.032,0.038,0.022,[0.12,0.10,0.09],5,3);
+    ellip(o,0,hY-0.04,hZ+0.21,0.03,0.035,0.03,skin2,5,3);
+    ellip(o,0,hY-0.13,hZ+0.16,0.055,0.02,0.03,[0.72,0.42,0.38],5,3);
   }
-  for(const side of [-1,1]){
-    const ph=side<0?phase:phase+Math.PI;
-    const sw=Math.sin(ph)*0.85*amp;
-    const bend=0.10+Math.max(0,-Math.sin(ph))*1.0*amp;
-    const knee=seg(o,side*0.17*sc,hipY,0,sw,0.45*sc,0.13*sc,0.15*sc,dark);
-    const ankle=seg(o,knee[0],knee[1],knee[2],sw-bend,0.42*sc,0.115*sc,0.13*sc,dark);
-    box2(o,ankle[0],ankle[1]+0.05,ankle[2]+0.07,0.15*sc,0.06,0.22*sc,manlion?skin:[0.35,0.24,0.16],0,sw*0.35);
-  }
+  // arms
   for(const side of [-1,1]){
     const ph=side<0?phase+Math.PI:phase;
     let sw=Math.sin(ph)*0.75*amp;
-    let bend=0.25+Math.max(0,Math.cos(ph))*0.55*amp;
-    if(atk>0){sw=-1.30*atk+(1-atk)*sw;bend=0.12+(1-atk)*bend*0.4}
-    const sh=[side*0.35*sc,hipY+0.66*sc,0.02];
-    const elbow=seg(o,sh[0],sh[1],sh[2],sw,0.32*sc,0.11*sc,0.12*sc,cloth);
-    const hand=seg(o,elbow[0],elbow[1],elbow[2],sw+bend,0.30*sc,0.10*sc,0.11*sc,cloth);
-    box2(o,hand[0],hand[1]-0.03,hand[2],0.11*sc,0.10,0.12*sc,skin,0,sw);
-    box2(o,sh[0],sh[1]+0.07,sh[2],0.14*sc,0.07,0.15*sc,manlion?[0.86,0.60,0.22]:gold,0,0);
+    let bend=0.30+Math.max(0,Math.cos(ph))*0.55*amp;
+    if(atk>0){sw=-1.25*atk+(1-atk)*sw;bend=0.15+(1-atk)*bend*0.35}
+    const sh=[side*0.33*sc,hipY+0.60*sc,0.02];
+    const el=jointEnd(sh,sw,0.32*sc);
+    const hd=jointEnd(el,sw+bend,0.30*sc);
+    ball(o,sh,0.115*sc,cloth);
+    limb(o,sh,el,0.105*sc,0.095*sc,cloth);
+    ball(o,el,0.095*sc,cloth2);
+    limb(o,el,hd,0.09*sc,0.082*sc,manlion?skin:cloth2);
+    ball(o,hd,0.10*sc,skin);
+    ellip(o,sh[0],sh[1]+0.07,sh[2],0.15*sc,0.07,0.16*sc,manlion?[0.86,0.60,0.22]:gold,8,3);
+  }
+  // legs
+  for(const side of [-1,1]){
+    const ph=side<0?phase:phase+Math.PI;
+    const sw=Math.sin(ph)*0.85*amp;
+    const bend=0.08+Math.max(0,-Math.sin(ph))*1.0*amp;
+    const hp=[side*0.165*sc,hipY,0];
+    const kn=jointEnd(hp,sw,0.45*sc);
+    const an=jointEnd(kn,sw-bend,0.42*sc);
+    ball(o,hp,0.13*sc,dark);
+    limb(o,hp,kn,0.125*sc,0.105*sc,dark);
+    ball(o,kn,0.11*sc,dark);
+    limb(o,kn,an,0.105*sc,0.09*sc,dark);
+    ellip(o,an[0],an[1]+0.04,an[2]+0.06,0.14*sc,0.07,0.20*sc,manlion?skin:[0.34,0.23,0.15],7,4);
+  }
+  if(manlion){
+    const t0=[0,hipY+0.06,-0.18],t1=[0,hipY-0.02,-0.42],t2=[0,hipY+0.02,-0.60];
+    tube(o,t0,t1,0.055,0.05,[0.80,0.55,0.20],6);
+    tube(o,t1,t2,0.05,0.045,[0.80,0.55,0.20],6);
+    ball(o,t2,0.085,[0.30,0.18,0.08]);
   }
 }
 function buildLion(o,phase,amp,atk){
-  const fur=[0.88,0.63,0.24],fur2=[0.76,0.52,0.18],mane=[0.62,0.38,0.13],light=[0.96,0.86,0.68],dark=[0.26,0.17,0.08];
+  const fur=[0.90,0.65,0.26],fur2=[0.78,0.53,0.18],mane=[0.63,0.39,0.14],light=[0.97,0.88,0.70],dark=[0.26,0.17,0.08];
   const bob=Math.abs(Math.sin(phase))*0.05*amp;
-  const bodyY=0.92+bob;
-  box2(o,0,bodyY,0.30,0.40,0.32,0.34,fur,0,0);
-  box2(o,0,bodyY-0.03,-0.10,0.37,0.29,0.42,fur,0,0);
-  box2(o,0,bodyY-0.06,-0.55,0.35,0.27,0.34,fur2,0,0);
-  box2(o,0,bodyY-0.26,0.0,0.30,0.10,0.70,fur2,0,0);
-  [[-0.27,0.42,0],[0.27,0.42,0],[-0.27,-0.45,Math.PI],[0.27,-0.45,Math.PI]].forEach(l=>{
-    const sw=Math.sin(phase+l[2])*0.75*amp;
-    const knee=seg(o,l[0],bodyY-0.05,l[1],sw,0.42,0.13,0.14,fur2);
-    const ankle=seg(o,knee[0],knee[1],knee[2],sw+Math.max(0,Math.sin(phase+l[2]))*0.45*amp,0.38,0.12,0.13,fur2);
-    box2(o,ankle[0],ankle[1]+0.04,ankle[2]+0.03,0.14,0.06,0.19,dark,0,0);
+  const by=0.92+bob;
+  ellip(o,0,by,0.26,0.36,0.33,0.42,fur,9,5);
+  ellip(o,0,by-0.02,-0.34,0.33,0.30,0.40,fur2,9,5);
+  ellip(o,0,by-0.20,0.02,0.31,0.16,0.60,fur2,8,4);
+  [[-0.26,0.44,0],[0.26,0.44,0],[-0.26,-0.48,Math.PI],[0.26,-0.48,Math.PI]].forEach(l=>{
+    const sw=Math.sin(phase+l[2])*0.72*amp;
+    const hp=[l[0],by-0.06,l[1]];
+    const kn=jointEnd(hp,sw,0.36);
+    const an=jointEnd(kn,sw+Math.max(0,Math.sin(phase+l[2]))*0.5*amp,0.34);
+    ball(o,hp,0.13,fur2);
+    limb(o,hp,kn,0.125,0.10,fur2);
+    ball(o,kn,0.10,fur2);
+    limb(o,kn,an,0.10,0.085,fur2);
+    ellip(o,an[0],an[1]+0.04,an[2]+0.04,0.13,0.06,0.18,dark,7,4);
   });
-  const dip=atk*0.30;
-  box2(o,0,bodyY+0.22,0.72,0.24,0.24,0.22,fur,0,atk*0.45);
-  box2(o,0,bodyY+0.28,0.70,0.50,0.46,0.26,mane,0,atk*0.45);
-  box2(o,0,bodyY+0.22-dip*0.4,0.96,0.28,0.26,0.30,fur,0,atk*0.45);
-  box2(o,0,bodyY+0.12-dip*0.4,1.20,0.19,0.15,0.14,light,0,atk*0.45);
-  box2(o,0,bodyY+0.14-dip*0.4,1.28,0.06,0.05,0.05,dark,0,0);
-  box2(o,-0.13,bodyY+0.33-dip*0.3,1.12,0.05,0.05,0.06,dark,0,0);
-  box2(o,0.13,bodyY+0.33-dip*0.3,1.12,0.05,0.05,0.06,dark,0,0);
-  box2(o,0,bodyY+0.05,-0.92,0.06,0.06,0.40,fur2,0,-0.2);
-  box2(o,0,bodyY+0.15,-1.30,0.11,0.11,0.14,dark,0,0);
+  const dip=atk*0.22;
+  const ny=by+0.26-dip, nz=0.72;
+  tube(o,[0,by+0.20,0.58],[0,ny,nz-0.10],0.20,0.18,fur,8);
+  ellip(o,0,ny+0.06,nz-0.06,0.42,0.40,0.20,mane,10,5);
+  ellip(o,0,ny+0.06,nz-0.18,0.36,0.34,0.13,[0.55,0.33,0.11],9,4);
+  ellip(o,0,ny+0.02,nz+0.16,0.24,0.23,0.24,fur,8,5);
+  ellip(o,0,ny-0.06,nz+0.34,0.15,0.12,0.14,light,7,4);
+  ellip(o,0,ny-0.03,nz+0.44,0.055,0.045,0.05,dark,6,3);
+  ellip(o,-0.10,ny+0.12,nz+0.33,0.035,0.035,0.025,dark,5,3);
+  ellip(o,0.10,ny+0.12,nz+0.33,0.035,0.035,0.025,dark,5,3);
+  ellip(o,-0.16,ny+0.26,nz+0.02,0.06,0.07,0.05,mane,6,3);
+  ellip(o,0.16,ny+0.26,nz+0.02,0.06,0.07,0.05,mane,6,3);
+  const t0=[0,by+0.08,-0.72],t1=[0,by+0.20,-1.02],t2=[0,by+0.30,-1.22];
+  tube(o,t0,t1,0.055,0.05,fur2,6);
+  tube(o,t1,t2,0.05,0.045,fur2,6);
+  ball(o,t2,0.085,dark);
 }
 function buildWolf(o,phase,amp,flash){
-  const fur=flash?[1,0.94,0.88]:[0.33,0.29,0.27],fur2=flash?[0.88,0.82,0.76]:[0.24,0.21,0.20],eye=[1.0,0.85,0.15];
+  const fur=flash?[1,0.95,0.9]:[0.34,0.30,0.28],fur2=flash?[0.9,0.84,0.78]:[0.25,0.22,0.21],eye=[1.0,0.86,0.15];
   const bob=Math.abs(Math.sin(phase))*0.04*amp;
-  const bodyY=0.74+bob;
-  box2(o,0,bodyY,0,0.30,0.24,0.72,fur,0,0);
-  [[-0.20,0.45,0],[0.20,0.45,0],[-0.20,-0.45,Math.PI],[0.20,-0.45,Math.PI]].forEach(l=>{
+  const by=0.72+bob;
+  ellip(o,0,by,0,0.27,0.23,0.62,fur,8,5);
+  ellip(o,0,by+0.04,0.30,0.24,0.21,0.26,fur,7,4);
+  [[-0.19,0.42,0],[0.19,0.42,0],[-0.19,-0.42,Math.PI],[0.19,-0.42,Math.PI]].forEach(l=>{
     const sw=Math.sin(phase+l[2])*0.85*amp;
-    const knee=seg(o,l[0],bodyY-0.04,l[1],sw,0.34,0.09,0.10,fur2);
-    const ankle=seg(o,knee[0],knee[1],knee[2],sw,0.30,0.08,0.09,fur2);
-    box2(o,ankle[0],ankle[1]+0.03,ankle[2],0.10,0.05,0.13,fur2,0,0);
+    const hp=[l[0],by-0.05,l[1]];
+    const kn=jointEnd(hp,sw,0.30);
+    const an=jointEnd(kn,sw,0.28);
+    ball(o,hp,0.095,fur2);
+    limb(o,hp,kn,0.09,0.075,fur2);
+    limb(o,kn,an,0.075,0.065,fur2);
+    ellip(o,an[0],an[1]+0.03,an[2],0.09,0.05,0.12,fur2,6,3);
   });
-  box2(o,0,bodyY+0.16,0.80,0.20,0.18,0.26,fur,0,0);
-  box2(o,0,bodyY+0.08,1.06,0.12,0.10,0.16,fur2,0,0);
-  box2(o,-0.08,bodyY+0.22,0.99,0.04,0.04,0.04,eye,0,0);
-  box2(o,0.08,bodyY+0.22,0.99,0.04,0.04,0.04,eye,0,0);
-  box2(o,-0.10,bodyY+0.31,0.76,0.05,0.09,0.05,fur2,0,0);
-  box2(o,0.10,bodyY+0.31,0.76,0.05,0.09,0.05,fur2,0,0);
-  box2(o,0,bodyY+0.12,-0.74,0.07,0.07,0.36,fur2,0,0);
+  ellip(o,0,by+0.16,0.72,0.19,0.18,0.23,fur,7,4);
+  ellip(o,0,by+0.08,0.94,0.11,0.095,0.15,fur2,6,3);
+  ellip(o,0,by+0.05,1.03,0.05,0.04,0.05,[0.12,0.10,0.09],5,3);
+  ellip(o,-0.075,by+0.21,0.88,0.035,0.03,0.025,eye,5,3);
+  ellip(o,0.075,by+0.21,0.88,0.035,0.03,0.025,eye,5,3);
+  ellip(o,-0.09,by+0.32,0.68,0.045,0.08,0.045,fur2,5,3);
+  ellip(o,0.09,by+0.32,0.68,0.045,0.08,0.045,fur2,5,3);
+  const t0=[0,by+0.10,-0.58],t1=[0,by+0.16,-0.82];
+  tube(o,t0,t1,0.06,0.045,fur2,6);
+  ball(o,t1,0.06,fur2);
+}
+function triC(o,a,b,c,ca,cb,cc){const n=[0,1,0];pushV(o,a,n,ca);pushV(o,b,n,cb);pushV(o,c,n,cc)}
+function shadow(o,x,y,z,r){
+  const g=groundCol(x,z);
+  const inner=g.map(v=>v*0.55), mid=g.map(v=>v*0.72), outer=g.map(v=>Math.min(1.02,v));
+  const y2=y+0.035, N=10, ct=[x,y2,z];
+  for(let i=0;i<N;i++){
+    const a0=i/N*Math.PI*2, a1=(i+1)/N*Math.PI*2;
+    const p0=[x+Math.cos(a0)*r*0.5,y2,z+Math.sin(a0)*r*0.5];
+    const p1=[x+Math.cos(a1)*r*0.5,y2,z+Math.sin(a1)*r*0.5];
+    const q0=[x+Math.cos(a0)*r,y2,z+Math.sin(a0)*r];
+    const q1=[x+Math.cos(a1)*r,y2,z+Math.sin(a1)*r];
+    triC(o,ct,p0,p1,inner,inner,inner);
+    triC(o,p0,q0,q1,mid,outer,outer);
+    triC(o,p0,q1,p1,mid,outer,outer);
+  }
 }
 function groundCol(x,z){
   const h=groundH(x,z),t=clamp((h-0.5)/3.2,0,1);
   const sand=[0.86,0.76,0.52],grass=[0.44,0.63,0.34];
   return [lerp(sand[0],grass[0],t),lerp(sand[1],grass[1],t),lerp(sand[2],grass[2],t)];
 }
-function shadow(o,x,y,z,r){
-  const c=groundCol(x,z).map(v=>v*0.68);
-  const y2=y+0.04, n=[0,1,0];
-  quad(o,[x-r,y2,z-r],[x-r,y2,z+r],[x+r,y2,z+r],[x+r,y2,z-r],n,c);
-}
-function drawChar(o,kind,x,y,z,ang,phase,amp,atk,flash){
+function drawChar(o,kind,x,y,z,ang,phase,amp,atk,flash,scale){
   tmpV.length=0;
   if(kind==='lion')buildLion(tmpV,phase,amp,atk);
   else if(kind==='wolf')buildWolf(tmpV,phase,amp,flash);
-  else buildHero(tmpV,phase,amp,atk,kind==='manlion');
-  emit(o,tmpV,x,y,z,ang);
+  else buildHuman(tmpV,phase,amp,atk,kind==='manlion');
+  emit(o,tmpV,x,y,z,ang,scale);
 }
 
 /* ---------- HUD ---------- */
@@ -426,11 +593,11 @@ function toast(msg,ms){
 function setMission(t){$('mission').textContent=t}
 let lastXp=-1,lastKills=-1;
 function hud(){
-  if(G.crystals!==lastGems){lastGems=G.crystals;gems.forEach((g,i)=>g.classList.toggle('on',i<G.crystals))}
+  if(G.dnaCount!==lastGems){lastGems=G.dnaCount;gems.forEach((g,i)=>g.classList.toggle('on',i<G.dnaCount))}
   const hp=Math.round(G.hp);if(hp!==lastHp){lastHp=hp;$('hfill').style.width=Math.max(0,hp)+'%'}
   if(G.xp!==lastXp){lastXp=G.xp;$('xp').textContent='XP '+G.xp}
-  if(G.kills!==lastKills){lastKills=G.kills;$('wl').textContent='ذئاب '+G.kills+'/'+G.wolfTotal}
-  const near=nearestCrystal();
+  if(G.kills!==lastKills){lastKills=G.kills;$('wl').textContent='قتلات '+G.kills}
+  const near=nearestKing();
   if(near&&G.state!=='trans'){const a=Math.atan2(near.x-P.x,near.z-P.z)-cam.yaw-Math.PI;
     $('arrow').style.transform='rotate('+(a*180/Math.PI)+'deg)';$('compass').style.opacity='1'}
   else $('compass').style.opacity='0';
@@ -478,6 +645,7 @@ function jump(){
 $('jumpBtn').addEventListener('pointerdown',e=>{e.preventDefault();jump()});
 $('atkBtn').addEventListener('pointerdown',e=>{e.preventDefault();attack()});
 $('abilityBtn').addEventListener('pointerdown',e=>{e.preventDefault();ability()});
+$('revert').addEventListener('pointerdown',e=>{e.preventDefault();revertHuman()});
 addEventListener('keydown',e=>{
   input.keys[e.code]=true;
   if(e.code==='Space'){e.preventDefault();jump()}
@@ -490,112 +658,105 @@ addEventListener('keyup',e=>{input.keys[e.code]=false});
 function burst(x,y,z,v,col,life){
   parts.push({x,y,z,vx:v[0],vy:v[1],vz:v[2],life:life||0.7,max:life||0.7,col});
 }
+function aliveKings(){return MOBS.filter(m=>m.king&&!m.dead)}
+function bestForm(){let best=null,rank=-1;
+  SPECIES_LIST.forEach(k=>{if(!G.dna[k])return;const r=Object.keys(TIERS).indexOf(SPECIES[k].tier);if(r>rank){rank=r;best=k}});
+  return best;
+}
 function attack(){
   if(G.state!=='play'||G.atkCd>0)return;
-  const dmg=G.form==='manlion'?70:(G.form==='lion'?55:40);
-  G.atkCd=0.48;G.atkT=0.30;SFX.bite();
+  const dmg=G.form==='human'?40:(G.form==='lion'?65:50);
+  G.atkCd=0.46;G.atkT=0.28;SFX.bite();
   let near=null,nd=1e9;
-  WOLVES.forEach(w=>{if(w.dead)return;const d=Math.hypot(w.x-P.x,w.z-P.z);if(d<3.8&&d<nd){nd=d;near=w}});
+  MOBS.forEach(m=>{if(m.dead)return;const d=Math.hypot(m.x-P.x,m.z-P.z);if(d<3.8&&d<nd){nd=d;near=m}});
   if(near)P.ang=Math.atan2(near.x-P.x,near.z-P.z);
   const fx=Math.sin(P.ang),fz=Math.cos(P.ang);
   let hit=false;
-  WOLVES.forEach(w=>{
-    if(w.dead)return;
-    const dx=w.x-P.x,dz=w.z-P.z,d=Math.hypot(dx,dz)||0.001;
-    if(d>3.0)return;
+  MOBS.forEach(m=>{
+    if(m.dead)return;
+    const dx=m.x-P.x,dz=m.z-P.z,d=Math.hypot(dx,dz)||0.001;
+    if(d>3.0+(m.king?0.7:0))return;
     if((dx*fx+dz*fz)/d<0.15)return;
-    hit=true;w.hp-=dmg;w.flash=0.22;
-    const a=Math.atan2(dx,dz);w.x+=Math.sin(a)*0.7;w.z+=Math.cos(a)*0.7;w.stun=0.25;
-    for(let i=0;i<6;i++)burst(w.x,groundH(w.x,w.z)+0.9,w.z,[(Math.random()-0.5)*3,1.4+Math.random()*2,(Math.random()-0.5)*3],[0.9,0.25,0.2],0.4);
-    if(w.hp<=0)killWolf(w);
+    hit=true;m.hp-=dmg;m.flash=0.2;
+    const a=Math.atan2(dx,dz),kb=m.king?0.3:0.7;
+    m.x+=Math.sin(a)*kb;m.z+=Math.cos(a)*kb;m.stun=m.king?0.12:0.25;
+    for(let i=0;i<6;i++)burst(m.x,groundH(m.x,m.z)+0.9,m.z,[(Math.random()-0.5)*3,1.4+Math.random()*2,(Math.random()-0.5)*3],[0.9,0.25,0.2],0.4);
+    if(m.hp<=0)killMob(m);
   });
   if(!hit)SFX.whiff();
-  const hy=P.y+(G.form==='lion'?1.05:(G.form==='manlion'?1.6:1.5));
+  const hy=P.y+(G.form==='lion'?1.05:1.5);
   for(let i=0;i<5;i++)burst(P.x+fx*0.9,P.y+hy,P.z+fz*0.9,[fx*2+(Math.random()-0.5),0.5,fz*2+(Math.random()-0.5)],[1,0.96,0.85],0.28);
 }
-function killWolf(w){
-  w.dead=true;w.hp=0;G.kills++;G.xp+=25;SFX.wolfDie();
-  for(let i=0;i<18;i++){const a=Math.random()*Math.PI*2;burst(w.x,groundH(w.x,w.z)+0.6,w.z,[Math.cos(a)*3,1.2+Math.random()*3,Math.sin(a)*3],[0.45,0.35,0.3],0.8)}
-  toast('قتلت ذئب! +25 XP',1100);
-  if(G.kills>=G.wolfTotal&&!G.abilityReady)unlockAbility();
-  updateMission();hud();
+function killMob(m){
+  m.dead=true;m.hp=0;G.kills++;
+  const sp=SPECIES[m.sp];
+  for(let i=0;i<18;i++){const a=Math.random()*Math.PI*2;burst(m.x,groundH(m.x,m.z)+0.6,m.z,[Math.cos(a)*3,1.2+Math.random()*3,Math.sin(a)*3],[0.45,0.35,0.3],0.8)}
+  if(m.king){
+    G.dna[m.sp]=true;G.dnaCount++;G.xp+=150;SFX.win();G.shake=0.5;
+    toast('أخدت DNA '+sp.ar+'! ('+TIERS[sp.tier]+')',2800);
+    for(let i=0;i<30;i++){const a=i/30*Math.PI*2;burst(m.x,groundH(m.x,m.z)+1,m.z,[Math.cos(a)*4.5,2,Math.sin(a)*4.5],[1,0.85,0.35],1.1)}
+  }else{
+    G.xp+=25;toast('قتلت '+sp.ar+' +25 XP',900);
+  }
+  updateAbilityBtn();updateMission();hud();
 }
-function unlockAbility(){
-  G.abilityReady=true;SFX.win();
-  toast('فتحت القدرة! دوس «تحوّل»',2600);
-  updateAbilityBtn();updateMission();
-}
-function transformMan(){
-  if(!G.abilityReady||G.form==='manlion'||G.state!=='play')return;
+function flashScreen(){
   const f=$('flash');f.style.transition='opacity .12s';f.style.opacity='0.95';
-  SFX.roar();G.shake=0.75;G.form='manlion';G.lion=false;G.state='trans';G.transKind=null;
   setTimeout(()=>{f.style.transition='opacity .7s';f.style.opacity='0'},180);
-  for(let i=0;i<50;i++){const a=Math.random()*Math.PI*2;burst(P.x,P.y+1,P.z,[Math.cos(a)*4.5,1+Math.random()*5.5,Math.sin(a)*4.5],[1,0.72,0.25],1.2)}
-  setTimeout(()=>{
-    G.state='play';toast('بقيت الرجل الأسد! لكمة وعضّ',2600);
-    setMission('الرجل الأسد — لكمة وعضّ');updateAbilityBtn();spawnWave();
-  },1100);
-  updateAbilityBtn();
 }
-function spawnWave(){
-  if(G.wave>0)return;
-  G.wave=1;
-  WOLVES.forEach((w,i)=>{
-    if(!w.dead)return;
-    const a=i/WOLVES.length*Math.PI*2+0.7;
-    w.x=Math.cos(a)*20;w.z=Math.sin(a)*20;w.dead=false;w.hp=120;w.maxHp=120;
-    w.st='patrol';w.tx=w.x;w.tz=w.z;w.stun=0;w.cool=2;
-  });
-  toast('الذئاب رجعت تاني — جرّب قوتك',2200);
+function transformTo(f){
+  if(!G.dna[f]||G.form===f)return;
+  flashScreen();SFX.roar();G.shake=0.6;G.form=f;
+  for(let i=0;i<34;i++){const a=i/34*Math.PI*2;burst(P.x,P.y+0.7,P.z,[Math.cos(a)*5,1.5,Math.sin(a)*5],[1,0.72,0.25],1.0)}
+  toast('بقيت '+SPECIES[f].ar,1600);updateAbilityBtn();updateMission();
+}
+function revertHuman(){
+  if(G.form==='human')return;
+  flashScreen();SFX.whiff();G.shake=0.3;G.form='human';
+  for(let i=0;i<24;i++){const a=i/24*Math.PI*2;burst(P.x,P.y+0.9,P.z,[Math.cos(a)*3.5,1.2,Math.sin(a)*3.5],[0.85,0.92,1],0.8)}
+  toast('رجعت آدمي',1200);updateAbilityBtn();updateMission();
 }
 function roar(){
   if(G.form==='human'||G.roarCd>0)return;
   G.roarCd=5;SFX.roar();G.shake=0.55;
   for(let i=0;i<26;i++){const a=i/26*Math.PI*2;burst(P.x,P.y+0.8,P.z,[Math.cos(a)*7,2.2,Math.sin(a)*7],[1.0,0.82,0.35],0.8)}
-  WOLVES.forEach(w=>{if(w.dead)return;const d=Math.hypot(w.x-P.x,w.z-P.z);
-    if(d<11){const a=Math.atan2(w.x-P.x,w.z-P.z);w.vx=Math.sin(a)*16;w.vz=Math.cos(a)*16;w.st='flee';w.stun=1.6}});
+  MOBS.forEach(m=>{if(m.dead)return;const d=Math.hypot(m.x-P.x,m.z-P.z);
+    if(d<11&&!m.king){const a=Math.atan2(m.x-P.x,m.z-P.z);m.vx=Math.sin(a)*16;m.vz=Math.cos(a)*16;m.st='flee';m.stun=1.6}
+    else if(d<11&&m.king){m.stun=0.6}});
   toast('زئير! الذئاب هربت',1400);updateAbilityBtn();
 }
 function ability(){
-  if(G.abilityReady&&G.form!=='manlion'){transformMan();return}
+  const f=bestForm();
+  if(G.form==='human'){if(f)transformTo(f);return}
+  if(f&&f!==G.form){transformTo(f);return}
   roar();
 }
 function updateAbilityBtn(){
   const b=$('abilityBtn');
-  if(G.abilityReady&&G.form!=='manlion'){b.textContent='تحوّل';b.classList.add('show');b.classList.add('ready');b.style.opacity='1';return}
+  updateRevertBtn();
   b.classList.remove('ready');
-  if(G.form==='human'){b.classList.remove('show');return}
+  const f=bestForm();
+  if(G.form==='human'){
+    if(f){b.textContent='تحوّل';b.classList.add('show','ready');b.style.opacity='1';return}
+    b.classList.remove('show');return;
+  }
+  if(f&&f!==G.form){b.textContent='تحوّل';b.classList.add('show','ready');b.style.opacity='1';return}
   b.classList.add('show');b.textContent='زئير';
   b.style.opacity=G.roarCd>0?'.45':'1';
 }
+function updateRevertBtn(){
+  const r=$('revert');
+  if(G.form==='human')r.classList.remove('show'); else r.classList.add('show');
+}
 function updateMission(){
-  if(G.form==='manlion'){setMission('الرجل الأسد — لكمة وعضّ');return}
-  if(G.crystals<5){setMission('اجمع '+(5-G.crystals)+' بلورات طاقة');return}
-  const left=WOLVES.filter(w=>!w.dead).length;
-  if(G.abilityReady){setMission('التحول جاهز — دوس «تحوّل»');return}
-  if(left>0){setMission('اقتل الذئاب — فاضل '+left);return}
-  setMission('خلصت الذئاب');
+  const left=aliveKings();
+  if(!left.length){setMission(G.dnaCount?'معاك DNA '+G.dnaCount+' أنواع':'اقتل الملوك');return}
+  const k=left[0],sp=SPECIES[k.sp];
+  setMission('اقتل ملك '+sp.ar+' ('+TIERS[sp.tier]+')');
 }
-function collectCrystal(c){
-  c.got=true;G.crystals++;G.xp+=20;SFX.pickup();
-  for(let i=0;i<16;i++){const a=Math.random()*Math.PI*2;burst(c.x,c.y+1,c.z,[Math.cos(a)*3.2,1.5+Math.random()*2.5,Math.sin(a)*3.2],[0.35,0.95,1],0.75)}
-  if(G.crystals<5){toast('بلورة طاقة! باقي '+(5-G.crystals),1400)}
-  else{toast('البلورات كملت!',1400);beginTransform()}
-  updateMission();hud();
-}
-function beginTransform(){
-  G.state='trans';G.transKind='lion';G.transT=0;
-  const f=$('flash');f.style.transition='opacity .12s';f.style.opacity='0.95';
-  SFX.win();G.shake=0.4;
-  setTimeout(()=>{f.style.transition='opacity .7s';f.style.opacity='0'},180);
-  for(let i=0;i<44;i++){const a=Math.random()*Math.PI*2;burst(P.x,P.y+1,P.z,[Math.cos(a)*4,1+Math.random()*5,Math.sin(a)*4],[1,0.78,0.3],1.2)}
-}
-function finishTransform(){
-  G.transKind=null;G.form='lion';G.lion=true;G.state='play';SFX.roar();G.shake=0.7;
-  updateAbilityBtn();updateMission();
-  for(let i=0;i<30;i++){const a=i/30*Math.PI*2;burst(P.x,P.y+0.7,P.z,[Math.cos(a)*5.5,1.6,Math.sin(a)*5.5],[1,0.72,0.25],1.0)}
-  G.winTimer=setTimeout(()=>{if(!G.continued){$('win').classList.add('show');setTimeout(()=>{$('win').classList.remove('show');G.continued=true},3200)}},900);
-  hud();
+function nearestKing(){let best=null,bd=1e9;
+  MOBS.forEach(m=>{if(m.dead||!m.king)return;const d=Math.hypot(m.x-P.x,m.z-P.z);if(d<bd){bd=d;best=m}});
+  return best;
 }
 
 /* ---------- update ---------- */
@@ -613,18 +774,25 @@ function update(dt){
   let len=Math.hypot(mx,my); if(len>1){mx/=len;my/=len;len=1}
   const wx=fwd[0]*my+right[0]*mx, wz=fwd[1]*my+right[1]*mx;
   const moving=len>0.08&&G.state!=='trans';
-  let spd=G.form==='manlion'?10.2:(G.form==='lion'?8.8:6.4);
+  let spd=G.form==='lion'?8.8:(G.form==='wolf'?9.4:6.4);
   const gh0=groundH(P.x,P.z);
   if(gh0<WATER_Y-0.05)spd*=0.55;
   if(G.state==='trans')spd*=0.12;
-  if(G.atkT>0)spd*=0.5;
+  if(G.atkT>0)spd*=0.55;
   if(moving){
     P.x+=wx*spd*dt;P.z+=wz*spd*dt;
     const target=Math.atan2(wx,wz);
     let da=((target-P.ang+Math.PI*3)%(Math.PI*2))-Math.PI;
     P.ang+=da*Math.min(1,dt*12);
     P.turn=lerp(P.turn,clamp(da*4,-1,1),Math.min(1,dt*10));
-    P.phase+=dt*(G.form==='manlion'?10:(G.form==='lion'?11:8.5));
+    P.phase+=dt*(G.form==='human'?8.5:11);
+    const step=Math.floor(P.phase/Math.PI);
+    if(step!==G.lastStep){G.lastStep=step;addPrint(P.x,P.z,P.ang);}
+    G.dustT=(G.dustT||0)+dt;
+    if(G.dustT>0.08){G.dustT=0;const gy=groundH(P.x,P.z);
+      parts.push({x:P.x+(Math.random()-0.5)*0.5,y:gy+0.06,z:P.z+(Math.random()-0.5)*0.5,
+        vx:(Math.random()-0.5)*0.6,vy:0.45+Math.random()*0.55,vz:(Math.random()-0.5)*0.6,
+        life:0.55,max:0.55,col:[0.86,0.79,0.62],dust:1});}
   }else{P.phase+=dt*1.4;P.turn=lerp(P.turn,0,Math.min(1,dt*10))}
   P.move=moving?len:0;
   const rr=Math.hypot(P.x,P.z);
@@ -633,50 +801,55 @@ function update(dt){
     if(d<min&&d>0.001){P.x=o[0]+dx/d*min;P.z=o[1]+dz/d*min}}
   const gh=groundH(P.x,P.z);
   if(P.ground){P.y=gh}else{P.vy-=23*dt;P.y+=P.vy*dt;if(P.y<=gh){P.y=gh;P.vy=0;P.ground=true}}
-  CRY.forEach(c=>{if(c.got)return;c.y=groundH(c.x,c.z);
-    if(Math.hypot(c.x-P.x,c.z-P.z)<1.8&&Math.abs(P.y-c.y)<3)collectCrystal(c)});
-  WOLVES.forEach(w=>{
-    if(w.flash>0)w.flash=Math.max(0,w.flash-dt);
-    if(w.dead)return;
-    const dx=P.x-w.x,dz=P.z-w.z,d=Math.hypot(dx,dz)||0.001;
-    if(w.stun>0)w.stun-=dt;
-    if(w.stun<=0&&d<11&&G.state==='play')w.st='chase';
-    else if(w.stun<=0&&d>15&&w.st==='chase')w.st='patrol';
-    const sp=w.st==='chase'?6.4:(w.st==='flee'?7.5:2.6);
-    if(w.st==='chase'){
-      w.ang=Math.atan2(dx,dz);w.x+=dx/d*sp*dt;w.z+=dz/d*sp*dt;w.phase+=dt*11;
+  MOBS.forEach(m=>{
+    if(m.flash>0)m.flash=Math.max(0,m.flash-dt);
+    if(m.dead)return;
+    const sp=SPECIES[m.sp];
+    const dx=P.x-m.x,dz=P.z-m.z,d=Math.hypot(dx,dz)||0.001;
+    if(m.stun>0)m.stun-=dt;
+    const range=m.king?13:11;
+    if(m.stun<=0&&d<range&&G.state==='play')m.st='chase';
+    else if(m.stun<=0&&d>range+4&&m.st==='chase')m.st='patrol';
+    const spd2=(m.st==='chase'?sp.spd:(m.st==='flee'?7.5:2.6))*(m.king?0.92:1);
+    if(m.st==='chase'){
+      m.ang=Math.atan2(dx,dz);m.x+=dx/d*spd2*dt;m.z+=dz/d*spd2*dt;m.phase+=dt*(m.king?9:11);
     }else{
-      if(w.st==='patrol'&&Math.hypot(w.tx-w.x,w.tz-w.z)<1.6){const a=Math.random()*Math.PI*2,r=6+Math.random()*20;w.tx=Math.cos(a)*r;w.tz=Math.sin(a)*r}
-      if(w.st==='flee'){
-        w.x+=w.vx*dt;w.z+=w.vz*dt;w.vx*=0.9;w.vz*=0.9;
-        if(Math.hypot(w.vx,w.vz)<0.7){w.st='patrol';w.tx=w.x;w.tz=w.z}
-        w.ang=Math.atan2(w.vx,w.vz);w.phase+=dt*9;
+      if(m.st==='patrol'&&Math.hypot(m.tx-m.x,m.tz-m.z)<1.6){const a=Math.random()*Math.PI*2,r=6+Math.random()*20;m.tx=Math.cos(a)*r;m.tz=Math.sin(a)*r}
+      if(m.st==='flee'){
+        m.x+=m.vx*dt;m.z+=m.vz*dt;m.vx*=0.9;m.vz*=0.9;
+        if(Math.hypot(m.vx,m.vz)<0.7){m.st='patrol';m.tx=m.x;m.tz=m.z}
+        m.ang=Math.atan2(m.vx,m.vz);m.phase+=dt*9;
       }else{
-        const ddx=w.tx-w.x,ddz=w.tz-w.z,dd=Math.hypot(ddx,ddz)||1;
-        w.ang=Math.atan2(ddx,ddz);w.x+=ddx/dd*sp*dt;w.z+=ddz/dd*sp*dt;w.phase+=dt*7;
+        const ddx=m.tx-m.x,ddz=m.tz-m.z,dd=Math.hypot(ddx,ddz)||1;
+        m.ang=Math.atan2(ddx,ddz);m.x+=ddx/dd*spd2*dt;m.z+=ddz/dd*spd2*dt;m.phase+=dt*7;
       }
     }
-    const wr=Math.hypot(w.x,w.z);if(wr>33){w.x*=33/wr;w.z*=33/wr}
-    w.cool=Math.max(0,w.cool-dt);
-    if(d<1.35&&w.cool===0&&G.state==='play'){
-      w.cool=1.3;G.hp-=8;G.regenT=4;SFX.hurt();G.shake=0.5;
-      const a=Math.atan2(P.x-w.x,P.z-w.z);P.x+=Math.sin(a)*1.2;P.z+=Math.cos(a)*1.2;
-      toast('الذئب عضّك! -8',800);
+    const wr=Math.hypot(m.x,m.z);if(wr>33){m.x*=33/wr;m.z*=33/wr}
+    m.cool=Math.max(0,m.cool-dt);
+    const biteR=m.king?1.9:1.35;
+    if(d<biteR&&m.cool===0&&G.state==='play'){
+      m.cool=1.35;G.hp-=sp.dmg;G.regenT=4;SFX.hurt();G.shake=0.5;
+      const a=Math.atan2(P.x-m.x,P.z-m.z);P.x+=Math.sin(a)*1.2;P.z+=Math.cos(a)*1.2;
+      toast((m.king?'ملك '+sp.ar:'الذئب')+' عضّك! -'+sp.dmg,800);
       if(G.hp<=0)respawn();
     }
   });
+  for(let i=prints.length-1;i>=0;i--){prints[i].life-=dt;if(prints[i].life<=0)prints.splice(i,1)}
   if(G.regenT>0)G.regenT-=dt; else if(G.hp<G.maxHp)G.hp=Math.min(G.maxHp,G.hp+5*dt);
   for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.life-=dt;if(p.life<=0){parts.splice(i,1);continue}
-    p.vy-=11*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vx*=0.98;p.vz*=0.98}
-  if(G.state==='trans'&&G.transKind==='lion'){G.transT+=dt;if(G.transT>1.15&&!G.lion)finishTransform()}
+    p.vy-=(p.dust?2.2:11)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vx*=0.98;p.vz*=0.98}
   if(camHold>0)camHold-=dt;
   else if(moving){let want=P.ang+Math.PI,da=((want-cam.yaw+Math.PI*3)%(Math.PI*2))-Math.PI;cam.yaw+=da*Math.min(1,dt*0.9)}
   hud();
 }
+function addPrint(x,z,ang){
+  prints.push({x,z,y:groundH(x,z)+0.035,ang,life:7,max:7});
+  if(prints.length>50)prints.shift();
+}
 
 function respawn(){
   G.hp=G.maxHp;G.regenT=0;P.x=0;P.z=11;P.y=groundH(0,11);P.vy=0;P.ground=true;
-  WOLVES.forEach(w=>{w.st='patrol';w.stun=2});
+  MOBS.forEach(m=>{m.st='patrol';m.stun=2});
   toast('قومت تاني! خد بالك من الذئاب',1800);
 }
 /* ---------- render ---------- */
@@ -693,31 +866,39 @@ function bindP1(buf){
 function buildDyn(){
   dynList.length=0;
   const o=dynList;
-  shadow(o,P.x,groundH(P.x,P.z),P.z,G.form==='lion'?0.9:0.6);
-  WOLVES.forEach(w=>{if(!w.dead)shadow(o,w.x,groundH(w.x,w.z),w.z,0.5)});
-  CRY.forEach(c=>{
-    if(c.got)return;
-    const cy=groundH(c.x,c.z)+1.15+Math.sin(G.t*2+c.ph)*0.16;
-    const k=0.55+0.45*Math.abs(Math.sin(G.t*1.6+c.ph));
-    pyramid(o,c.x,cy,c.z,0.26,0.62,[0.30*k+0.2,0.95*k+0.05,1.0],true);
-    pyramid(o,c.x,cy-0.62,c.z,0.26,0.62,[0.20,0.75,0.95],false);
-    box(o,c.x,cy,c.z,0.1,0.1,0.1,[0.9,1,1],0);
+  shadow(o,P.x,groundH(P.x,P.z),P.z,G.form==='lion'?1.0:0.6);
+  MOBS.forEach(m=>{if(!m.dead)shadow(o,m.x,groundH(m.x,m.z),m.z,m.king?1.3:0.55)});
+  prints.forEach(p=>{
+    const a=Math.max(0,p.life/p.max), g=groundCol(p.x,p.z), c=g.map(v=>v*(0.62+0.3*(1-a)));
+    const ca=Math.cos(p.ang),sa=Math.sin(p.ang),y=p.y;
+    const w=0.13,h=0.24;
+    const c1=[p.x-ca*w-sa*h,y,p.z+sa*w-ca*h],c2=[p.x+ca*w-sa*h,y,p.z-sa*w-ca*h];
+    const c3=[p.x+ca*w+sa*h,y,p.z-sa*w+ca*h],c4=[p.x-ca*w+sa*h,y,p.z+sa*w+ca*h];
+    quad(o,c1,c2,c3,c4,[0,1,0],c);
   });
-  parts.forEach(p=>{const s=0.11*(p.life/p.max)+0.03;box(o,p.x,p.y,p.z,s,s,s,p.col,0)});
-  WOLVES.forEach(w=>{
-    if(w.dead)return;
-    const wy=groundH(w.x,w.z);
-    drawChar(o,'wolf',w.x,wy,w.z,w.ang,w.phase||0,w.st==='chase'?1:0.55,0,w.flash>0);
-    if(w.hp<w.maxHp){
-      const by=wy+1.55,ry=Math.atan2(cam.px-w.x,cam.pz-w.z),frac=Math.max(0,w.hp/w.maxHp);
-      box2(o,w.x,by,w.z,0.5,0.05,0.02,[0.14,0.11,0.11],ry,0,0);
-      const off=-0.5+0.5*frac;
-      box2(o,w.x+off*Math.cos(ry),by,w.z+off*Math.sin(ry),0.5*frac,0.045,0.03,[0.95,0.28,0.2],ry,0,0);
+  parts.forEach(p=>{const s=(p.dust?0.07:0.11)*(p.life/p.max)+0.025;box(o,p.x,p.y,p.z,s,s,s,p.col,0)});
+  MOBS.forEach(m=>{
+    if(m.dead)return;
+    const sp=SPECIES[m.sp], wy=groundH(m.x,m.z);
+    const sc=(m.king?sp.kingScale:sp.scale);
+    drawChar(o,sp.model,m.x,wy,m.z,m.ang,m.phase||0,m.st==='chase'?1:0.55,0,m.flash>0,sc);
+    if(m.king){
+      const cy=wy+(sp.model==='lion'?1.55:1.25)*sc;
+      const ry=Math.atan2(cam.px-m.x,cam.pz-m.z);
+      for(let i=0;i<4;i++){const a=i/4*Math.PI*2;box(o,m.x+Math.cos(a)*0.16*sc,cy,m.z+Math.sin(a)*0.16*sc,0.05,0.06,0.05,[0.98,0.82,0.22],0,0,0)}
+      box(o,m.x,cy-0.02,m.z,0.22*sc,0.05,0.22*sc,[0.95,0.78,0.20],ry,0,0);
+    }
+    if(m.hp<m.maxHp){
+      const by=wy+(sp.model==='lion'?1.9:1.6)*sc, ry2=Math.atan2(cam.px-m.x,cam.pz-m.z), frac=Math.max(0,m.hp/m.maxHp);
+      const bw=m.king?0.85:0.5;
+      box(o,m.x,by,m.z,bw,0.05,0.02,[0.14,0.11,0.11],ry2,0,0);
+      const off=-bw+bw*frac;
+      box(o,m.x+off*Math.cos(ry2),by,m.z+off*Math.sin(ry2),bw*frac,0.045,0.03,m.king?[1,0.62,0.1]:[0.95,0.28,0.2],ry2,0,0);
     }
   });
-  const atk=G.atkT>0?Math.sin((0.30-G.atkT)/0.30*Math.PI):0;
+  const atk=G.atkT>0?Math.sin((0.28-G.atkT)/0.28*Math.PI):0;
   const amp=P.move>0.08?1:0.16;
-  drawChar(o,G.form==='lion'?'lion':(G.form==='manlion'?'manlion':'human'),P.x,P.y,P.z,P.ang,P.phase,amp,atk,false);
+  drawChar(o,G.form==='human'?'human':SPECIES[G.form].model,P.x,P.y,P.z,P.ang,P.phase,amp,atk,false,G.form==='lion'?1.15:1.0);
   return dynList.length;
 }
 
@@ -750,7 +931,14 @@ function draw(dt){
   mul(VPm,PM,VM);
   gl.clearColor(SKY[0],SKY[1],SKY[2],1);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+  gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
+  gl.useProgram(P4);
+  gl.uniformMatrix4fv(U4.vp,false,VPm);
+  gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf);
+  gl.enableVertexAttribArray(A4.pos);gl.vertexAttribPointer(A4.pos,3,gl.FLOAT,false,36,0);
+  gl.enableVertexAttribArray(A4.col);gl.vertexAttribPointer(A4.col,3,gl.FLOAT,false,36,24);
+  gl.drawArrays(gl.TRIANGLES,0,skyCount);
+  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
   gl.useProgram(P1);
   gl.uniformMatrix4fv(U1.vp,false,VPm);
   gl.uniform3f(U1.sun,0.42,0.80,0.43);
@@ -782,8 +970,10 @@ function loop(ts){
   let dt=last?Math.min(0.05,t-last):0.016;last=t;
   frames++;acc+=dt;
   if(acc>0.4){G.fps=Math.round(frames/acc);frames=0;acc=0}
-  if(G.state!=='intro'){update(dt)}
-  draw(dt);
+  try{
+    if(G.state!=='intro'){update(dt)}
+    draw(dt);
+  }catch(err){window.__lastErr=String(err&&err.message||err)+' | '+(err&&err.stack||'').split('\n').slice(0,3).join(' >> ')}
   requestAnimationFrame(loop);
 }
 /* ---------- boot ---------- */
@@ -791,23 +981,25 @@ function startGame(){
   if(G.state!=='intro')return;
   ac();G.state='play';$('intro').style.display='none';
   updateMission();updateAbilityBtn();
-  toast('روح ناحية البلورة اللي بتلمع',2200);
+  toast('اقتل ملك الذئب وهتاخد الـDNA',2400);
   setTimeout(()=>{const hh=$('hint');hh.style.opacity='0';setTimeout(()=>hh.style.display='none',1200)},9000);
-  setTimeout(()=>toast('خد بالك من الذئاب — زرار «عضّ» بيضربهم',2200),2400);
+  setTimeout(()=>toast('الملك لونه دهبي وتاجه فوق راسه',2400),2600);
 }
 $('play').addEventListener('click',startGame);
 document.addEventListener('visibilitychange',()=>{last=0});
 requestAnimationFrame(loop);
 window.__g={
   get state(){return G.state},get fps(){return G.fps},get lion(){return G.lion},
-  get crystals(){return G.crystals},get hp(){return G.hp},get xp(){return G.xp},get form(){return G.form},get kills(){return G.kills},get abilityReady(){return G.abilityReady},
+  get hp(){return G.hp},get xp(){return G.xp},get form(){return G.form},get kills(){return G.kills},get dna(){return G.dna},
   get player(){return {x:P.x,y:P.y,z:P.z,ang:P.ang,ground:P.ground}},
-  get crystalList(){return CRY.map(c=>({x:c.x,z:c.z,got:c.got}))},
-  get wolves(){return WOLVES.map(w=>({x:+w.x.toFixed(1),z:+w.z.toFixed(1),st:w.st,hp:w.hp,dead:w.dead}))},
+
+  get mobs(){return MOBS.map(m=>({sp:m.sp,king:m.king,x:+m.x.toFixed(1),z:+m.z.toFixed(1),hp:m.hp,dead:m.dead}))},
   setInput(x,y){input.sx=x;input.sy=y},setCamYaw(v){cam.yaw=v;camHold=9},
   jump,roar,attack,ability,tp(x,z){P.x=x;P.z=z;P.y=groundH(x,z);P.ground=true},
-  killAll(){WOLVES.forEach(w=>{if(!w.dead)killWolf(w)})},
-  collectAll(){CRY.forEach(c=>{if(!c.got)collectCrystal(c)})},
+  killKings(){MOBS.forEach(m=>{if(m.king&&!m.dead)killMob(m)})},
+  revert(){revertHuman()},
+  get dbg(){return {t:+G.t.toFixed(2),state:G.state,form:G.form,dna:G.dnaCount,kills:G.kills}},
+  killAll(){MOBS.forEach(m=>{if(!m.dead)killMob(m)})},
   get roarCd(){return G.roarCd}
 };
 </script>
