@@ -352,6 +352,37 @@ void main(){vec2 d=(vUv-vec2(0.5,0.5))*vec2(uAsp,1.0);
   float a=v*v*0.34;
   vec3 tint=mix(vec3(0.04,0.09,0.15),vec3(0.12,0.07,0.02),clamp(vUv.y,0.0,1.0));
   gl_FragColor=vec4(tint,a);}`);
+const P6=prog(
+`attribute vec2 aP;varying vec2 vUv;
+void main(){vUv=aP*0.5+0.5;gl_Position=vec4(aP,0.0,1.0);}`,
+`precision mediump float;varying vec2 vUv;uniform sampler2D uTex;uniform float uBlur;
+void main(){vec2 d=vUv-vec2(0.5,0.5);
+  vec3 c=texture2D(uTex,vUv).rgb*0.55;
+  c+=texture2D(uTex,vUv-d*uBlur*0.5).rgb*0.22;
+  c+=texture2D(uTex,vUv-d*uBlur).rgb*0.15;
+  c+=texture2D(uTex,vUv-d*uBlur*1.6).rgb*0.08;
+  gl_FragColor=vec4(c,1.0);}`);
+const A6={pos:gl.getAttribLocation(P6,'aP')};
+const U6={tex:gl.getUniformLocation(P6,'uTex'),blur:gl.getUniformLocation(P6,'uBlur')};
+const fbTex=gl.createTexture(),fbDepth=gl.createRenderbuffer(),fbObj=gl.createFramebuffer();
+let fbW=0,fbH=0;
+function ensureFB(w,h){
+  if(fbW===w&&fbH===h)return;
+  fbW=w;fbH=h;
+  gl.bindTexture(gl.TEXTURE_2D,fbTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,fbDepth);
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbObj);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,fbTex,0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,fbDepth);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  window.__fbOK=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+}
 const A5={pos:gl.getAttribLocation(P5,'aP')};
 const U5={asp:gl.getUniformLocation(P5,'uAsp')};
 const gradeBuf=(function(){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
@@ -1251,6 +1282,8 @@ function draw(dt){
   const w=Math.max(1,Math.floor(cv.clientWidth*dpr)), h=Math.max(1,Math.floor(cv.clientHeight*dpr));
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
   gl.viewport(0,0,cv.width,cv.height);
+  ensureFB(cv.width,cv.height);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbObj);
   const tx=P.x, ty=P.y+1.45, tz=P.z;
   const sh=G.shake*G.shake;
   let wantD=cam.dist;
@@ -1317,6 +1350,18 @@ function draw(dt){
   gl.drawArrays(gl.TRIANGLES,0,6);
   gl.enable(gl.DEPTH_TEST);
   gl.depthMask(true);gl.disable(gl.BLEND);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  const spd=Math.min(1,Math.abs(P.move||0)/9), bl=(G.blur||0);
+  G.blur=bl+(spd*0.016-bl)*Math.min(1,dt*6);
+  gl.useProgram(P6);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fbTex);
+  gl.uniform1i(U6.tex,0);
+  gl.uniform1f(U6.blur,G.blur);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gradeBuf);
+  gl.enableVertexAttribArray(A6.pos);gl.vertexAttribPointer(A6.pos,2,gl.FLOAT,false,0,0);
+  gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+  gl.drawArrays(gl.TRIANGLES,0,6);
+  gl.enable(gl.DEPTH_TEST);
 }
 /* ---------- loop ---------- */
 let last=0,acc=0,frames=0;
