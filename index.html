@@ -132,20 +132,20 @@ void main(){
   gl_Position=uVP*vec4(vW,1.0);
 }`,
 `precision mediump float;varying vec3 vW;varying vec3 vN;varying float vD;
-uniform highp vec3 uFog;uniform highp vec3 uCam;uniform highp vec3 uSun;
+uniform highp vec3 uFog;uniform highp vec3 uCam;uniform highp vec3 uSun;uniform highp float uT;
 void main(){
   vec3 n=normalize(vN);
   vec3 V=normalize(uCam-vW);
   vec3 rip=vec3(sin(vW.x*2.7+uT*1.9)*0.09,0.0,cos(vW.z*2.3-uT*1.5)*0.09);
   vec3 n2=normalize(n+rip);
   vec3 Hv=normalize(V+uSun);
-  float spec=pow(max(dot(n2,Hv),0.0),18.0);
+  float spec=pow(max(dot(n2,Hv),0.0),26.0);
   float sp=fract(sin(dot(floor(vW.xz*5.0+vec2(uT*2.2,uT*1.4)),vec2(12.9898,78.233)))*43758.5453);
   float twinkle=step(0.82,sp)*(0.35+0.65*step(0.94,sp));
   vec3 Vf=normalize(vec3(V.x,0.0,V.z)),Sf=normalize(vec3(uSun.x,0.0,uSun.z));
   float band=smoothstep(-0.15,0.75,dot(Vf,Sf));
-  vec3 c=mix(vec3(0.10,0.42,0.62),vec3(0.32,0.78,0.88),clamp(n.y*0.5+0.5,0.0,1.0));
-  c+=vec3(1.0,0.96,0.86)*(spec*1.6+twinkle*band*0.7+spec*twinkle*2.5);
+  vec3 c=mix(vec3(0.06,0.30,0.50),vec3(0.18,0.60,0.76),clamp(n.y*0.5+0.5,0.0,1.0));
+  c+=vec3(1.0,0.95,0.80)*(spec*0.85+twinkle*band*0.30+spec*twinkle*1.1);
   float f=clamp((vD/120.0-0.35)/0.65,0.0,1.0);
   gl_FragColor=vec4(mix(c,uFog,f*f),0.92);
 }`);
@@ -980,6 +980,7 @@ function draw(dt){
     bindP1(dynBuf);gl.drawArrays(gl.TRIANGLES,0,nf/9);
   }
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+  gl.disableVertexAttribArray(A1.pos);gl.disableVertexAttribArray(A1.nor);gl.disableVertexAttribArray(A1.col);
   gl.useProgram(P2);
   gl.uniformMatrix4fv(U2.vp,false,VPm);
   gl.uniform1f(U2.t,G.t);
