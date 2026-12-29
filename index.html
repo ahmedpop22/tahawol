@@ -385,7 +385,7 @@ const stick=$('stick'),knob=$('knob'),stickZone=$('stickZone');
 let stickId=null,sc={x:0,y:0};
 function stickStart(e){
   const r=stick.getBoundingClientRect();sc.x=r.left+r.width/2;sc.y=r.top+r.height/2;stickId=e.pointerId;
-  stickZone.setPointerCapture(e.pointerId);stickMove(e);
+  try{stickZone.setPointerCapture(e.pointerId)}catch(err){}stickMove(e);
 }
 function stickMove(e){
   if(e.pointerId!==stickId)return;
@@ -403,7 +403,7 @@ stickZone.addEventListener('pointermove',e=>{e.preventDefault();stickMove(e)},{p
 stickZone.addEventListener('pointerup',stickEnd);stickZone.addEventListener('pointercancel',stickEnd);
 let camId=null,camX=0,camY=0,camHold=0;
 const camZone=$('camZone');
-camZone.addEventListener('pointerdown',e=>{camId=e.pointerId;camX=e.clientX;camY=e.clientY;camZone.setPointerCapture(e.pointerId);camHold=2.5});
+camZone.addEventListener('pointerdown',e=>{camId=e.pointerId;camX=e.clientX;camY=e.clientY;try{camZone.setPointerCapture(e.pointerId)}catch(err){}camHold=2.5});
 camZone.addEventListener('pointermove',e=>{
   if(e.pointerId!==camId)return;
   const dx=e.clientX-camX,dy=e.clientY-camY;camX=e.clientX;camY=e.clientY;
